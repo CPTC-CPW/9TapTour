@@ -52,6 +52,7 @@
             lblCategory = new System.Windows.Forms.Label();
             btnRunReport = new System.Windows.Forms.Button();
             btnExport = new System.Windows.Forms.Button();
+            btnQueryPlayground = new System.Windows.Forms.Button();
             dgvReport = new System.Windows.Forms.DataGridView();
             grpScope.SuspendLayout();
             grpPeriod.SuspendLayout();
@@ -321,6 +322,16 @@
             btnExport.UseVisualStyleBackColor = true;
             btnExport.Click += BtnExport_Click;
             //
+            // btnQueryPlayground
+            //
+            btnQueryPlayground.Location = new System.Drawing.Point(930, 130);
+            btnQueryPlayground.Name = "btnQueryPlayground";
+            btnQueryPlayground.Size = new System.Drawing.Size(130, 35);
+            btnQueryPlayground.TabIndex = 6;
+            btnQueryPlayground.Text = "Query Playground...";
+            btnQueryPlayground.UseVisualStyleBackColor = true;
+            btnQueryPlayground.Click += BtnQueryPlayground_Click;
+            //
             // dgvReport
             //
             dgvReport.AllowUserToAddRows = false;
@@ -341,6 +352,7 @@
             ClientSize = new System.Drawing.Size(1084, 607);
             Controls.Add(dgvReport);
             Controls.Add(btnExport);
+            Controls.Add(btnQueryPlayground);
             Controls.Add(btnRunReport);
             Controls.Add(grpReport);
             Controls.Add(grpPeriod);
@@ -384,6 +396,7 @@
         private System.Windows.Forms.CheckBox chkIncludeOtherEarnings;
         private System.Windows.Forms.Button btnRunReport;
         private System.Windows.Forms.Button btnExport;
+        private System.Windows.Forms.Button btnQueryPlayground;
         private System.Windows.Forms.DataGridView dgvReport;
     }
 }

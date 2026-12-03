@@ -60,13 +60,28 @@ public class FinalizeCalculationService : IFinalizeCalculationService
     }
 
     public double Compute30EntryAverage(int historyScratch, int historyGames, int currentScratch, int currentGames)
+        => ThirtyEntryAverage(historyScratch, historyGames, currentScratch, currentGames);
+
+    public (int Scratch, int Games) Compute30EntryHistory(IEnumerable<HistoryGameEntry> entriesNewestFirst, int currentEntryCount)
+        => SumThirtyEntryHistory(entriesNewestFirst, currentEntryCount);
+
+    /// <summary>
+    /// Pins ÷ games over the 30-entry window, rounded to 1 decimal. Shared by the Finalize
+    /// grid's "30 Entry AVG" column and the true average saved on each game, so both agree.
+    /// </summary>
+    public static double ThirtyEntryAverage(int historyScratch, int historyGames, int currentScratch, int currentGames)
     {
         int totalGames   = historyGames + currentGames;
         int totalScratch = historyScratch + currentScratch;
         return totalGames > 0 ? Math.Round((double)totalScratch / totalGames, 1) : 0;
     }
 
-    public (int Scratch, int Games) Compute30EntryHistory(IEnumerable<HistoryGameEntry> entriesNewestFirst, int currentEntryCount)
+    /// <summary>
+    /// Adds up counted pins and games from the most recent entries, newest first, until the
+    /// 30-entry window (less this tournament's entries) is full. Unticked games are left out,
+    /// and an entry with no counted games does not use up a place in the window.
+    /// </summary>
+    public static (int Scratch, int Games) SumThirtyEntryHistory(IEnumerable<HistoryGameEntry> entriesNewestFirst, int currentEntryCount)
     {
         int limit = Math.Max(ThirtyEntryWindow - currentEntryCount, 0);
         int totalScratch = 0, totalGames = 0, taken = 0;

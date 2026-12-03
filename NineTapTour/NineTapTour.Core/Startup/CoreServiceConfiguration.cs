@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NineTapTour.Core.Data;
 using NineTapTour.Core.Export;
 using NineTapTour.Core.Import;
+using NineTapTour.Core.QueryPlayground;
 using NineTapTour.Core.Repositories;
 using NineTapTour.Core.Services;
 
@@ -42,6 +43,7 @@ public static class CoreServiceConfiguration
 
         services.AddSingleton<IMemberImportService, MemberImportService>();
         services.AddSingleton<IMemberHistoryImportService, MemberHistoryImportService>();
+        services.AddSingleton<IQueryPlaygroundService>(sp => new QueryPlaygroundService(sp.GetRequiredService<IDbContextFactory<NineTapDb>>()));
 
         return services;
     }

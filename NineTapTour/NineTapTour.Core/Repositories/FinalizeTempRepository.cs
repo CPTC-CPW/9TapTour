@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using NineTapTour.Core.Data;
 using NineTapTour.Core.Entities;
 using NineTapTour.Core.Models;
+using NineTapTour.Core.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -86,95 +87,34 @@ public class FinalizeTempRepository : IFinalizeTempRepository
     }
 
     /// <summary>
-    /// Get's the leauge average based off the formula
-    /// (Total of Scratch Score / Total of games played)
-    /// from the last 30 entries
+    /// Returns the member's true average saved on each game at finalize: counted pins ÷
+    /// counted games over their most recent 30 entries, rounded to 1 decimal. This
+    /// tournament's entries count first, then earlier finalized entries newest first.
+    /// Same rules as the Finalize grid's "30 Entry AVG" column.
     /// </summary>
     /// <param name="memberNumber">The member number NOT id</param>
-    /// <param name="regionId">The region id</param>
-    /// <param name="tournamentId">The id of the tournament</param>
+    /// <param name="tournamentId">The id of the tournament being finalized</param>
     public double Get30GameAverage(int memberNumber, int tournamentId)
     {
-        int allGamesPlayed = 0;
-        int totalScratchTotal = 0;
-        using (var db = dbFactory.CreateDbContext())
-        {
-            /*
-                Going through the database to get all of a player's ScratchTotals and the 4 UseGames
-                to help with calculating the league Average
-             */
-            List<CurrentHistory> currentHistory = GetCurrentHistory(memberNumber, tournamentId);
-            /*
-                Going through the database to get all of a player's GamePlayed and ScratchTotals Excluding
-                those from the current game.
-            */
-            List<PreviousHistory> previousHistory = GetPreviousHistory(memberNumber, currentHistory);
+        using var db = dbFactory.CreateDbContext();
 
-            // Looping through the current player history adding up there scratch totals & games played
-            foreach (var c in currentHistory)
-            {
-                allGamesPlayed += LeagueAverageHelper(c.UseGame1, c.UseGame2, c.UseGame3, c.UseGame4);
-                totalScratchTotal += c.ScratchTotal;
-            }
+        List<HistoryGameEntry> current = [.. db.Participants
+            .Where(p => p.Member.Number == memberNumber && p.Tournament.Id == tournamentId)
+            .Select(p => new HistoryGameEntry(p.Game.Game1, p.Game.Game2, p.Game.Game3, p.Game.Game4,
+                p.Game.UseGame1, p.Game.UseGame2, p.Game.UseGame3, p.Game.UseGame4))];
 
-            int counter = 0;
-            //Looping through the previous player history adding up there scratch totals & games played
-            foreach (var ph in previousHistory)
-            {
-                allGamesPlayed += ph.GamesPlayed;
-                totalScratchTotal += ph.TotalScore;
-                counter++;
-            }
+        // Earlier entries by date (newest first), never by prize money. This tournament is
+        // left out so re-finalizing it does not count its entries twice.
+        List<HistoryGameEntry> earlier = [.. db.Participants
+            .Where(p => p.Member.Number == memberNumber && p.Tournament.Id != tournamentId && p.Game.IsFinalized)
+            .OrderByDescending(p => p.Tournament.Date)
+            .ThenByDescending(p => p.Game.Id)
+            .Select(p => new HistoryGameEntry(p.Game.Game1, p.Game.Game2, p.Game.Game3, p.Game.Game4,
+                p.Game.UseGame1, p.Game.UseGame2, p.Game.UseGame3, p.Game.UseGame4))];
 
-            // Truncate to one decimal place
-            return Math.Truncate(((double)totalScratchTotal / allGamesPlayed) * 10) / 10;
-        }
-    }
-
-    public List<CurrentHistory> GetCurrentHistory(int memberNumber, int tournamentId)
-    {
-        using (var db = dbFactory.CreateDbContext())
-        {
-            // Phase 6: Use Tournament.TourneyRegion.NineTapRegionID for proper FK relationship
-            var curHistory = (from p in db.Participants
-                              join m in db.Members on p.Member.Id equals m.Id
-                              join g in db.Games on p.Game.Id equals g.Id
-                              join t in db.Tournaments on p.Tournament.Id equals t.Id
-                              where m.Number == memberNumber &&
-                                    t.Id == tournamentId
-                              select new CurrentHistory
-                              {
-                                  ScratchTotal = (g.Game1 ?? 0) + (g.Game2 ?? 0) + (g.Game3 ?? 0) + (g.Game4 ?? 0),
-                                  UseGame1 = g.UseGame1 ?? true,
-                                  UseGame2 = g.UseGame2 ?? true,
-                                  UseGame3 = g.UseGame3 ?? true,
-                                  UseGame4 = g.UseGame4 ?? true
-                              }).ToList();
-
-            return curHistory;
-        }
-    }
-
-    public List<PreviousHistory> GetPreviousHistory(int memberNumber, List<CurrentHistory> curHistory)
-    {
-        using (var db = dbFactory.CreateDbContext())
-        {
-            var prevHistory = (from p in db.Participants
-                              join m in db.Members on p.Member.Id equals m.Id
-                              join g in db.Games on p.Game.Id equals g.Id
-                              join t in db.Tournaments on p.Tournament.Id equals t.Id
-                              where m.Number == memberNumber
-                                 && g.IsFinalized
-                              orderby t.Date descending
-                              orderby g.MoneyWon descending
-                               select new PreviousHistory
-                              {
-                                  TournamentDate = t.Date,
-                                  GamesPlayed = g.GamesPlayed,
-                                  TotalScore = g.ScratchTotal
-                              }).Take(30 - curHistory.Count).ToList();
-            return prevHistory;
-        }
+        (int currentScratch, int currentGames) = FinalizeCalculationService.SumThirtyEntryHistory(current, 0);
+        (int earlierScratch, int earlierGames) = FinalizeCalculationService.SumThirtyEntryHistory(earlier, current.Count);
+        return FinalizeCalculationService.ThirtyEntryAverage(earlierScratch, earlierGames, currentScratch, currentGames);
     }
 
     /// <summary>
