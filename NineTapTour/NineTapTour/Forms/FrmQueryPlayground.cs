@@ -1,6 +1,7 @@
 using ClosedXML.Excel;
 using NineTapTour.Core.Export;
 using NineTapTour.Core.QueryPlayground;
+using NineTapTour.Services;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -21,6 +22,7 @@ public class FrmQueryPlayground : Form
     private const string ExamplePrefix = "Example: ";
 
     private readonly IQueryPlaygroundService playgroundService;
+    private readonly IFormFactory formFactory;
 
     private ComboBox cbxStartFrom;
     private ComboBox cbxSource;
@@ -36,6 +38,7 @@ public class FrmQueryPlayground : Form
     private Button btnExport;
     private Button btnSave;
     private Button btnDeleteSaved;
+    private Button btnAdvanced;
     private Label lblDescription;
     private DataGridView dgvResults;
     private Label lblStatus;
@@ -44,9 +47,10 @@ public class FrmQueryPlayground : Form
     private bool loading;
     private string resultTitle = "Custom Report";
 
-    public FrmQueryPlayground(IQueryPlaygroundService playgroundService)
+    public FrmQueryPlayground(IQueryPlaygroundService playgroundService, IFormFactory formFactory)
     {
         this.playgroundService = playgroundService;
+        this.formFactory = formFactory;
         BuildLayout();
         Load += FrmQueryPlayground_Load;
     }
@@ -70,7 +74,9 @@ public class FrmQueryPlayground : Form
         btnSave.Click += BtnSave_Click;
         btnDeleteSaved = new Button { Text = "Delete Saved", Location = new Point(580, 10), Size = new Size(100, 27), Enabled = false };
         btnDeleteSaved.Click += BtnDeleteSaved_Click;
-        Controls.AddRange([cbxStartFrom, btnSave, btnDeleteSaved]);
+        btnAdvanced = new Button { Text = "Advanced (SQL)...", Location = new Point(1058, 10), Size = new Size(130, 27), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        btnAdvanced.Click += BtnAdvanced_Click;
+        Controls.AddRange([cbxStartFrom, btnSave, btnDeleteSaved, btnAdvanced]);
 
         Controls.Add(new Label { Text = "Report on:", Location = new Point(12, 50), AutoSize = true });
         cbxSource = new ComboBox { Location = new Point(95, 46), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -628,6 +634,15 @@ public class FrmQueryPlayground : Form
         playgroundService.DeleteSaved(name);
         RefreshStartFrom(null);
         cbxStartFrom.SelectedIndex = 0;
+    }
+
+    /// <summary>
+    /// Opens the screen for running SQL that the CPTC team has written, for reports the playground can't make.
+    /// </summary>
+    private void BtnAdvanced_Click(object sender, EventArgs e)
+    {
+        using FrmAdvancedSqlReport advanced = formFactory.Create<FrmAdvancedSqlReport>();
+        advanced.ShowDialog(this);
     }
 
     private string PromptForName(string suggested)

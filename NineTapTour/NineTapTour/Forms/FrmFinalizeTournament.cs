@@ -67,19 +67,8 @@ public partial class FrmFinalizeTournament : Form
     // Whether a doubles team cashed is not stored here: it depends on the Earnings
     // cells of both partners, so UpdateNewBonusPreview resolves it live.
     private record BonusContext(
-        int Placing, int HistoricalEntries, int CurrentEntries, int SidePot, bool IsDoubles);
+        int Placing, int NonCashingStreak, int CurrentEntries, int SidePot, bool IsDoubles);
     private readonly Dictionary<int, BonusContext> _bonusContextByGameId = [];
-
-    // 2-day championships never auto-deduct bonus pins, so the director sets each
-    // member's outgoing bonus by typing into the New Bonus column. The override lives
-    // here (keyed by member number) so it survives Bonus / Earnings edits that
-    // recompute the preview. It is not written to the database until finalization.
-    private readonly Dictionary<int, int> _newBonusOverrideByMember = [];
-
-    // Lowest placement that cashes, from GetQtyOfMembersThatCanPlace. Rounds down to 0
-    // in tournaments with fewer than five entries, which is why ComputeBonusPreview also
-    // treats any member with place money as a casher.
-    private int _cashLine;
 
     // True when the tournament was already finalized before the form opened, or once
     // FinalizeAllGames completes successfully this session.
@@ -137,10 +126,6 @@ public partial class FrmFinalizeTournament : Form
         _isFinalized = selectedTournament.IsTournamentFinalized;
 
         BuildGrids();
-
-        // 2-day championships have no automatic deduction, so the director edits the
-        // outgoing bonus directly. Every other format computes it from Bonus + Earnings.
-        dgvTournament.Columns["colNewBonus"].ReadOnly = !selectedTournament.IsTwoDay;
 
         LoadTournamentGrid();
         dgvTournament.SelectionChanged += DgvTournament_SelectionChanged;
@@ -423,8 +408,8 @@ public partial class FrmFinalizeTournament : Form
         List<ExcelMember> members = BuildExcelMemberList(_currentTournamentBowlers);
 
         // 2-day championships: use stored place standings (written by FrmTournamentResults)
-        // instead of recalculating from scores. _cashingGameIds is seeded from MoneyWon > 0;
-        // _cashLine is unused (isCashing resolves to false, suppressing bonus deduction preview).
+        // instead of recalculating from scores. Each group stores its first place, which the
+        // bonus deduction uses like a singles placing.
         if (selectedTournament.IsTwoDay)
         {
             var storedPlaceByGameId = _currentTournamentBowlers.ToDictionary(b => b.GameId, b => b.PlaceStanding ?? 0);
@@ -439,42 +424,18 @@ public partial class FrmFinalizeTournament : Form
                           .Select(b => b.PlaceStanding!.Value)
                           .DefaultIfEmpty(int.MaxValue)
                           .Min());
-
-            foreach (var b in _currentTournamentBowlers.Where(b => (b.MoneyWon ?? 0) > 0))
-                _cashingGameIds.Add(b.GameId);
-
-            _cashLine = 0; // unused; isCashing = false for all rows (no auto bonus deduction)
         }
         else
         {
             // Compute the correct placement for each member using only their best entry
             List<ExcelMember> deduped = CalcService.CalculatePlaceStandings(members, removeDuplicates: true);
             _bestStandingByMember = deduped.ToDictionary(m => m.MemberNumber, m => m.PlaceStanding);
-
-            // Determine the cash line so bonus deductions can be previewed in the grid
-            int totalEntries = _currentTournamentBowlers.Count;
-            int compEntries  = _currentTournamentBowlers.Count(b => b.IsComp);
-            _cashLine        = CalcService.GetQtyOfMembersThatCanPlace(totalEntries, compEntries);
         }
 
-        // Count current-tournament entries per member and finalized historical entries per member.
-        // Used to detect members reaching their 3rd total entry in this tournament.
-        var currentCountByMember = _currentTournamentBowlers
-            .GroupBy(b => b.MemberNumber)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        var historicalCountByMember = new Dictionary<int, int>();
-        using (var db = dbFactory.CreateDbContext())
-        {
-            var historicalCounts = db.Participants
-                .Where(p => p.Tournament.Id != selectedTournament.Id
-                         && p.Game.IsFinalized)
-                .GroupBy(p => p.Member.Number)
-                .Select(g => new { MemberNumber = g.Key, Count = g.Count() })
-                .ToList();
-            foreach (var item in historicalCounts)
-                historicalCountByMember[item.MemberNumber] = item.Count;
-        }
+        // Count current-tournament entries per member, and each member's non-cashing entries
+        // in a row before this tournament. Together they decide the +1 per 3rd non-cashing entry.
+        var currentCountByMember = CountCurrentEntriesByMember();
+        var nonCashingStreakByMember = LoadNonCashingStreaks(memberNumbersInTournament);
 
         // Precompute per-member historical scratch/games for the 30-entry AVG preview.
         // We load the last (30 − currentCount) finalized entries per member so that
@@ -590,11 +551,12 @@ public partial class FrmFinalizeTournament : Form
             int baseBonus = ResolveCarryInBonus(orig);
 
             // Everything the New Bonus preview needs that is not a live grid cell.
-            int memberPlacing = _bestStandingByMember.TryGetValue(m.MemberNumber, out int p) ? p : 0;
-            int histCount     = historicalCountByMember.TryGetValue(m.MemberNumber, out int hc) ? hc : 0;
+            // 2-day members with no place group are stored as int.MaxValue: treat as unplaced
+            int memberPlacing = _bestStandingByMember.TryGetValue(m.MemberNumber, out int p) && p != int.MaxValue ? p : 0;
+            int streak        = nonCashingStreakByMember.TryGetValue(m.MemberNumber, out int s) ? s : 0;
             int currCount     = currentCountByMember.TryGetValue(m.MemberNumber, out int cc) ? cc : 0;
             _bonusContextByGameId[m.GameId] = new BonusContext(
-                memberPlacing, histCount, currCount, orig.SidePot.HasValue ? (int)orig.SidePot.Value : 0,
+                memberPlacing, streak, currCount, orig.SidePot.HasValue ? (int)orig.SidePot.Value : 0,
                 IsDoubles: false);
 
             int displayHdcp = ResolveCarryInHandicap(orig);
@@ -666,6 +628,36 @@ public partial class FrmFinalizeTournament : Form
     }
 
     /// <summary>
+    /// Counts each member's entries in this tournament.
+    /// </summary>
+    private Dictionary<int, int> CountCurrentEntriesByMember() =>
+        _currentTournamentBowlers
+            .GroupBy(b => b.MemberNumber)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+    /// <summary>
+    /// Counts each member's non-cashing entries in a row before this tournament, back to
+    /// their last cash. Singles, doubles and 2-day entries all count.
+    /// </summary>
+    private Dictionary<int, int> LoadNonCashingStreaks(HashSet<int> memberNumbers)
+    {
+        var streakByMember = new Dictionary<int, int>();
+        using var db = dbFactory.CreateDbContext();
+        var earlierEntries = db.Participants
+            .Where(p => p.Tournament.Id != selectedTournament.Id
+                     && p.Tournament.Date <= selectedTournament.Date
+                     && p.Game.IsFinalized
+                     && memberNumbers.Contains(p.Member.Number))
+            .OrderByDescending(p => p.Tournament.Date)
+            .ThenByDescending(p => p.Game.Id)
+            .Select(p => new { MemberNumber = p.Member.Number, p.Game.MoneyWon })
+            .ToList();
+        foreach (var grp in earlierEntries.GroupBy(x => x.MemberNumber))
+            streakByMember[grp.Key] = FinalizeCalculationService.CountNonCashingStreak(grp.Select(x => x.MoneyWon));
+        return streakByMember;
+    }
+
+    /// <summary>
     /// Builds the tournament grid for doubles tournaments.
     /// Each DoublesTeam produces two individual rows (one per member) that share the
     /// same place standing and combined HDCP total, making them appear as ties.
@@ -676,6 +668,10 @@ public partial class FrmFinalizeTournament : Form
         // --- Member numbers in this tournament, used by the historical look-ups below ---
         var memberNumbersInTournament = _currentTournamentBowlers
             .Select(b => b.MemberNumber).Distinct().ToHashSet();
+
+        // --- Inputs for the +1 per 3rd non-cashing entry ---
+        var currentCountByMember     = CountCurrentEntriesByMember();
+        var nonCashingStreakByMember = LoadNonCashingStreaks(memberNumbersInTournament);
 
         // --- Precompute 30-entry history for each member ---
         _history30ByMember.Clear();
@@ -749,8 +745,6 @@ public partial class FrmFinalizeTournament : Form
 
         // --- Assign place standings with tie detection ---
         int totalTeams = teamRows.Count;
-        int compTeams  = 0;   // doubles teams are not comp entries in the current model
-        _cashLine      = totalTeams > 0 ? CalcService.GetQtyOfMembersThatCanPlace(totalTeams, compTeams) : 0;
 
         int[] teamPlaces = finalizeCalculationService.AssignTeamPlaces(
             [.. teamRows.Select(r => r.CombinedHdcpTotal)]);
@@ -769,8 +763,12 @@ public partial class FrmFinalizeTournament : Form
             // Whether the team cashed (and so _cashingGameIds) is resolved by
             // UpdateNewBonusPreview once both partners' rows exist, because it depends
             // on the live Earnings cells and must follow later director edits.
-            _bonusContextByGameId[m1.GameId] = new BonusContext(place, 0, 0, SidePot: 0, IsDoubles: true);
-            _bonusContextByGameId[m2.GameId] = new BonusContext(place, 0, 0, SidePot: 0, IsDoubles: true);
+            _bonusContextByGameId[m1.GameId] = new BonusContext(place,
+                nonCashingStreakByMember.GetValueOrDefault(m1.MemberNumber),
+                currentCountByMember.GetValueOrDefault(m1.MemberNumber), SidePot: 0, IsDoubles: true);
+            _bonusContextByGameId[m2.GameId] = new BonusContext(place,
+                nonCashingStreakByMember.GetValueOrDefault(m2.MemberNumber),
+                currentCountByMember.GetValueOrDefault(m2.MemberNumber), SidePot: 0, IsDoubles: true);
 
             _placedGameIds.Add(m1.GameId);
             _placedGameIds.Add(m2.GameId);
@@ -963,46 +961,36 @@ public partial class FrmFinalizeTournament : Form
 
         if (ctx.IsDoubles)
         {
-            // Doubles pairs lose half as many pins as an individual placing the same.
-            // The team cashes on either partner's Earnings, so read both rows live.
+            // Doubles pairs lose half as many pins as an individual placing the same, and
+            // earn pins for non-cashing entries just like singles. The team cashes on
+            // either partner's Earnings, so read both rows live.
             isCashing = IsDoublesTeamCashing(row, ctx.Placing);
-            newBonus  = FinalizeCalculationService.ComputeHalfRateBonus(baseBonus, ctx.Placing, isCashing);
+            newBonus  = FinalizeCalculationService.ComputeDoublesBonus(
+                baseBonus, ctx.Placing, isCashing, ctx.NonCashingStreak, ctx.CurrentEntries);
         }
         else
         {
+            // Singles and 2-day championships share one rule
             BonusPreviewResult preview = finalizeCalculationService.ComputeBonusPreview(
-                baseBonus, ctx.Placing, _cashLine, selectedTournament.IsTwoDay,
-                ctx.HistoricalEntries, ctx.CurrentEntries, ComputeMemberMoneyWon(row));
+                baseBonus, ctx.Placing, ctx.NonCashingStreak, ctx.CurrentEntries, ComputeMemberMoneyWon(row));
             isCashing = preview.IsCashing;
             newBonus  = preview.DisplayBonus;
         }
 
-        // 2-day championships: the director's typed value wins over the computed one.
-        if (selectedTournament.IsTwoDay
-            && row.Cells["colMemberNumber"].Value is int memberNumber
-            && _newBonusOverrideByMember.TryGetValue(memberNumber, out int overrideBonus))
-        {
-            newBonus = overrideBonus;
-        }
-
         row.Cells["colNewBonus"].Value = newBonus;
-
-        // 2-day championships never auto-deduct, so IsCashing is always false there;
-        // their _cashingGameIds are seeded from money won in LoadTournamentGrid instead.
-        if (selectedTournament.IsTwoDay) return;
 
         if (isCashing) _cashingGameIds.Add(gameId);
         else           _cashingGameIds.Remove(gameId);
     }
 
     /// <summary>
-    /// A doubles team cashes when it placed within the cash line or when the director
-    /// awarded place money to either partner. Read from the live Earnings cells so a
-    /// prize typed after load still deducts bonus pins from both members.
+    /// A doubles team cashes only when the director awarded place money to either partner.
+    /// Read from the live Earnings cells so a prize typed after load still deducts bonus
+    /// pins from both members.
     /// </summary>
     private bool IsDoublesTeamCashing(DataGridViewRow row, int place)
     {
-        if (place > 0 && place <= _cashLine) return true;
+        if (place <= 0) return false;
         if (ParseCellDecimal(row.Cells["colEarnings"].Value) > 0) return true;
 
         DataGridViewRow partnerRow = FindDoublePartnerRow(row);
@@ -1323,25 +1311,6 @@ public partial class FrmFinalizeTournament : Form
                 UpdateNewBonusPreview(partnerRow.Index);
         }
 
-        // 2-day championships: the director sets the outgoing bonus directly. Keep it per
-        // member (mirrored onto their other entries) and clamp to the 0-5 pin range.
-        if (colName == "colNewBonus" && selectedTournament.IsTwoDay)
-        {
-            var editedRow = dgvTournament.Rows[e.RowIndex];
-            if (editedRow.Cells["colMemberNumber"].Value is int memberNumber)
-            {
-                int? typed = ParseCellInt(editedRow.Cells["colNewBonus"].Value);
-                if (typed.HasValue)
-                    _newBonusOverrideByMember[memberNumber] = CalcService.ValidateBonusPins(typed.Value);
-                else
-                    _newBonusOverrideByMember.Remove(memberNumber);  // cleared: back to computed
-
-                foreach (DataGridViewRow row in dgvTournament.Rows)
-                    if (Equals(row.Cells["colMemberNumber"].Value, memberNumber))
-                        UpdateNewBonusPreview(row.Index);
-            }
-        }
-
         // Persist edited text columns to the database on focus loss
         if (colName is "colAdjAvg" or "colBonus" or "colEarnings" or "colNotes"
             or "colGame1" or "colGame2" or "colGame3" or "colGame4")
@@ -1653,7 +1622,6 @@ public partial class FrmFinalizeTournament : Form
 
                 int dblMemberNum = row.Cells["colMemberNumber"].Value is int dblMn ? dblMn : 0;
                 dblGame.LeagueAverage = finalizeTempRepository.Get30GameAverage(dblMemberNum, selectedTournament.Id);
-
                 // Game.Bonus keeps the carry-in value this entry was scored with;
                 // New Bonus (the half-rate result for doubles) goes to the member below.
                 int dblBaseBonus = ParseCellInt(row.Cells["colBonus"].Value) ?? 0;
@@ -1709,7 +1677,6 @@ public partial class FrmFinalizeTournament : Form
             game.Bonus = baseBonus;
             double leagueAvg = finalizeTempRepository.Get30GameAverage(memberNumber, selectedTournament.Id);
             game.LeagueAverage = leagueAvg;
-
             // Update the Member record once per member
             if (updatedMembers.Add(memberNumber))
             {
@@ -1798,7 +1765,6 @@ public partial class FrmFinalizeTournament : Form
         db.SaveChanges();
 
         _invalidRowIndices.Clear();
-        _newBonusOverrideByMember.Clear();
         LoadTournamentGrid();
 
         MessageBox.Show(

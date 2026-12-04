@@ -1,5 +1,4 @@
-﻿using NineTapTour.Core.Calculations;
-using NineTapTour.Core.Export;
+﻿using NineTapTour.Core.Export;
 using NineTapTour.Database;
 using NineTapTour.Core.Data;
 using System;
@@ -64,11 +63,6 @@ public partial class FrmTournamentResults : Form
     private NumericUpDown _nudEndPlace;
     private TextBox _txtRoundEarnings;
     private Button _btnAddRound;
-
-    // Automatic payouts (singles only)
-    private TextBox _txtPrizeFund;
-    private Button _btnCalculatePayouts;
-    private Label _lblPayoutStatus;
 
     /* Floor directors get a comp entry into tournament when they help with tournament. 
      * They don't pay the entry fee, but do qualify to cash.
@@ -139,114 +133,7 @@ public partial class FrmTournamentResults : Form
             totalTournamentEntries = winnersResult.TotalEntries;
             compEntries = winnersResult.CompEntries;
             ActiveControl = tbClientInputCount;
-
-            if (!tourny.Doubles)
-            {
-                InitPayoutControls();
-            }
         }
-    }
-
-    /// <summary>
-    /// Adds the prize fund box and Calculate Payouts button beside the results grid.
-    /// </summary>
-    private void InitPayoutControls()
-    {
-        const int left = 756;
-        const int width = 135;
-
-        Label lblPrizeFund = new()
-        {
-            Text = "Prize fund ($):",
-            Location = new Point(left, 159),
-            AutoSize = true
-        };
-        _txtPrizeFund = new TextBox
-        {
-            Location = new Point(left, 179),
-            Width = width
-        };
-        _btnCalculatePayouts = new Button
-        {
-            Text = "Calculate Payouts",
-            Location = new Point(left, 209),
-            Size = new Size(width, 32),
-            UseVisualStyleBackColor = true
-        };
-        _btnCalculatePayouts.Click += BtnCalculatePayouts_Click;
-        _lblPayoutStatus = new Label
-        {
-            Location = new Point(left, 249),
-            Size = new Size(width, 260)
-        };
-
-        Controls.Add(lblPrizeFund);
-        Controls.Add(_txtPrizeFund);
-        Controls.Add(_btnCalculatePayouts);
-        Controls.Add(_lblPayoutStatus);
-    }
-
-    /// <summary>
-    /// Fills the Earnings column from the prize fund: 1st place is set by the number of
-    /// entries, 2nd and 3rd are each half the place above, last place gets the entry fee,
-    /// and the places between climb in growing steps until the whole fund is paid out.
-    /// Tied places share the prizes for the places they cover. Amounts stay editable.
-    /// </summary>
-    private void BtnCalculatePayouts_Click(object sender, EventArgs e)
-    {
-        if (dgvTournamentResults.DataSource == null || dt.Rows.Count == 0)
-        {
-            MessageBox.Show("Enter how many winners you would like places for first.");
-            return;
-        }
-
-        string fundText = _txtPrizeFund.Text.Replace("$", "").Replace(",", "").Trim();
-        if (!int.TryParse(fundText, out int prizeFund) || prizeFund <= 0)
-        {
-            MessageBox.Show("Enter the prize fund in whole dollars, for example 5000.");
-            return;
-        }
-
-        PayoutResult result = PayoutCalculator.Calculate(totalTournamentEntries, dt.Rows.Count, prizeFund);
-        if (!result.Succeeded)
-        {
-            MessageBox.Show(result.Error, "Calculate Payouts", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        List<int> places = [];
-        for (int i = 0; i < dt.Rows.Count; i++)
-        {
-            places.Add(WinnersService.ParsePlaceStanding(dt.Rows[i][PLACE_STANDING_COLUMN_NAME]));
-        }
-        List<decimal> amounts = PayoutCalculator.SplitTies(result.Amounts, places);
-
-        for (int i = 0; i < dt.Rows.Count; i++)
-        {
-            dt.Rows[i][EARNINGS_COLUMN_NAME] = amounts[i];
-        }
-
-        string status = $"{totalTournamentEntries} entries: 1st place pays {result.Amounts[0]:C0}.\n\n" +
-                        $"Paid out {result.Total:C0} of {prizeFund:C0} to {dt.Rows.Count} places.";
-        // Leftover dollars go to 3rd place; a large amount means the fund is big for this many places
-        if (result.Amounts.Count >= 3)
-        {
-            int thirdExtra = result.Amounts[2] - result.Amounts[1] / 2;
-            if (thirdExtra > 0)
-            {
-                status += $"\n\n3rd place includes {thirdExtra:C0} left over after the steps.";
-            }
-            if (thirdExtra > 25)
-            {
-                status += " That is a lot for 3rd: consider paying more places.";
-            }
-        }
-        if (result.Unallocated > 0)
-        {
-            status += $"\n\n{result.Unallocated:C0} could not be paid without 3rd place passing 2nd. " +
-                      "Add it to a place by hand, or pay more places.";
-        }
-        _lblPayoutStatus.Text = status;
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
     {

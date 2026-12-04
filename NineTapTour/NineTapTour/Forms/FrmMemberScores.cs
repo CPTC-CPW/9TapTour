@@ -1612,25 +1612,15 @@ public partial class FrmMemberScores : Form
             //Delete the game itself
             playerHistoryRepository.DeleteGame(g);
 
-            // A finalized entry already advanced the member's stats, so removing it rolls
-            // them back to the last remaining finalized history. An open tournament has not
-            // touched the Member record, so the average and handicap the director saved on
-            // the member form are left alone.
+            // Removing an entry never changes the Member record. An open tournament has not
+            // touched it yet; after finalizing, the director corrects the average, handicap
+            // and bonus on the member form if they need to change.
             if (g.IsFinalized)
             {
-                PlayerHistoryViewModel temp = playerHistoryRepository.GetMostRecentTournament(currentMem.Number);
-                if (temp != null)
-                {
-                    currentMem.Handicap = temp.HandiCap;
-                    currentMem.Bonus = temp.Bonus;
-                    currentMem.Average = temp.AVG; // avg will have to be adjusted manually by director if last player history avg was not correct
-                }
-                else
-                {
-                    MessageBox.Show("Current Stats Not added to Tournament yet.");
-                }
-
-                memberRepository.AddOrUpdateMember(currentMem);
+                MessageBox.Show(
+                    "This entry was already finalized. The member's average, handicap and bonus were not changed. " +
+                    "If they need to go back, update them on the member form.",
+                    "Entry Removed", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
     }
