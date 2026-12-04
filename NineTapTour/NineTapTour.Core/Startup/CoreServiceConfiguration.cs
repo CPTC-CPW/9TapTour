@@ -44,6 +44,7 @@ public static class CoreServiceConfiguration
         services.AddSingleton<IMemberImportService, MemberImportService>();
         services.AddSingleton<IMemberHistoryImportService, MemberHistoryImportService>();
         services.AddSingleton<IQueryPlaygroundService>(sp => new QueryPlaygroundService(sp.GetRequiredService<IDbContextFactory<NineTapDb>>()));
+        services.AddSingleton<ISqlReportService, SqlReportService>();
 
         return services;
     }
