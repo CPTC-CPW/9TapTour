@@ -106,7 +106,5 @@ namespace NineTapTour.Forms
         private System.Windows.Forms.PrintDialog printDialog1;
         private System.Drawing.Printing.PrintDocument printDocument1;
         private System.Windows.Forms.Button btnPrint;
-
-        public DataGridView DgvTournamentStats { get => dgvTournamentStats; set => dgvTournamentStats = value; }
     }
 }
