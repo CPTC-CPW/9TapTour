@@ -43,7 +43,6 @@ public class ParticipantRepository : IParticipantRepository
         {
             Bonus = member.Bonus,
             Handicap = member.Handicap,
-            StartingAverage = member.Average,
             IsComp = false,
             MoneyWon = 0
         };

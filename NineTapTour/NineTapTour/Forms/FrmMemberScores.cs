@@ -47,7 +47,6 @@ public partial class FrmMemberScores : Form
     private readonly IDoublesTeamRepository doublesTeamRepository;
     private readonly IDbContextFactory<NineTapDb> dbFactory;
     private readonly IScoresService scoresService;
-    private readonly IEntryRemovalService entryRemovalService;
 
     /// <summary>
     /// instantiates all form buttons.
@@ -57,9 +56,8 @@ public partial class FrmMemberScores : Form
         ITournamentRepository tournamentRepository, IParticipantRepository participantRepository,
         IPlayerHistoryRepository playerHistoryRepository, IFinalizeTempRepository finalizeTempRepository,
         IDoublesTeamRepository doublesTeamRepository, IDbContextFactory<NineTapDb> dbFactory,
-        ITournamentSession session, IScoresService scoresService, IEntryRemovalService entryRemovalService)
+        ITournamentSession session, IScoresService scoresService)
     {
-        this.entryRemovalService = entryRemovalService;
         this.navigator = navigator;
         this.session = session;
         this.formFactory = formFactory;
@@ -1611,27 +1609,18 @@ public partial class FrmMemberScores : Form
             {
                 currentIndex--;
             }
-            // What the entry was bowled with, captured before it is deleted
-            Tournament entryTournament = tournamentRepository.GetTourneyByID(Convert.ToInt32(cbxTourneyDropDown.SelectedValue));
-            RemovedEntry removed = new(currentMem.Number, entryTournament.Id,
-                entryTournament.Date, g.IsFinalized, g.Handicap, g.Bonus, g.StartingAverage);
-
             //Delete the game itself
             playerHistoryRepository.DeleteGame(g);
 
-            // A finalized entry already advanced the member's average, handicap and bonus.
-            // Once their last entry in this tournament is gone, put them back to the values
-            // the bowler went into the tournament with.
-            MemberRestoreOutcome outcome = entryRemovalService.RestoreMemberAfterRemoval(removed);
-            if (outcome == MemberRestoreOutcome.Restored)
+            // Removing an entry never changes the Member record. An open tournament has not
+            // touched it yet; after finalizing, the director corrects the average, handicap
+            // and bonus on the member form if they need to change.
+            if (g.IsFinalized)
             {
-                Member restored = memberRepository.GetMember(currentMem.Number);
-                if (restored != null && restored.Id > 0)
-                {
-                    currentMem.Average  = restored.Average;
-                    currentMem.Handicap = restored.Handicap;
-                    currentMem.Bonus    = restored.Bonus;
-                }
+                MessageBox.Show(
+                    "This entry was already finalized. The member's average, handicap and bonus were not changed. " +
+                    "If they need to go back, update them on the member form.",
+                    "Entry Removed", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
     }

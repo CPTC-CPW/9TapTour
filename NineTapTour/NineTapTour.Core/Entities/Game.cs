@@ -140,13 +140,6 @@ namespace NineTapTour.Core.Entities
         /// </summary>
         [DefaultValue(false)]
         public bool KeepAdjustedAvg { get; set; }
-
-        /// <summary>
-        /// The member's average going into this tournament, saved with <see cref="Handicap"/>
-        /// and <see cref="Bonus"/> so removing a finalized entry can put all three back.
-        /// Null for entries finalized before December 2026.
-        /// </summary>
-        public int? StartingAverage { get; set; }
         #endregion
 
         /// <summary>

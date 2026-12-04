@@ -1593,19 +1593,6 @@ public partial class FrmFinalizeTournament : Form
         // Track which members we've already updated so we do it once per member
         var updatedMembers = new HashSet<int>();
 
-        // The first finalize saves each member's average going into this tournament on their
-        // entries, next to the handicap and bonus, so removing an entry can put all three
-        // back. Read before the loop below overwrites Member.Average. When re-finalizing, the
-        // member already carries the post-tournament average, so the saved value is kept.
-        Dictionary<int, int?> startingAverageByMember = null;
-        if (!_isFinalized)
-        {
-            var numbers = _currentTournamentBowlers.Select(b => b.MemberNumber).Distinct().ToList();
-            startingAverageByMember = db.Members
-                .Where(m => numbers.Contains(m.Number))
-                .ToDictionary(m => m.Number, m => m.Average);
-        }
-
         for (int i = 0; i < dgvTournament.Rows.Count; i++)
         {
             var row = dgvTournament.Rows[i];
@@ -1635,9 +1622,6 @@ public partial class FrmFinalizeTournament : Form
 
                 int dblMemberNum = row.Cells["colMemberNumber"].Value is int dblMn ? dblMn : 0;
                 dblGame.LeagueAverage = finalizeTempRepository.Get30GameAverage(dblMemberNum, selectedTournament.Id);
-                if (startingAverageByMember != null && startingAverageByMember.TryGetValue(dblMemberNum, out int? dblStartAvg))
-                    dblGame.StartingAverage = dblStartAvg;
-
                 // Game.Bonus keeps the carry-in value this entry was scored with;
                 // New Bonus (the half-rate result for doubles) goes to the member below.
                 int dblBaseBonus = ParseCellInt(row.Cells["colBonus"].Value) ?? 0;
@@ -1693,9 +1677,6 @@ public partial class FrmFinalizeTournament : Form
             game.Bonus = baseBonus;
             double leagueAvg = finalizeTempRepository.Get30GameAverage(memberNumber, selectedTournament.Id);
             game.LeagueAverage = leagueAvg;
-            if (startingAverageByMember != null && startingAverageByMember.TryGetValue(memberNumber, out int? startAvg))
-                game.StartingAverage = startAvg;
-
             // Update the Member record once per member
             if (updatedMembers.Add(memberNumber))
             {

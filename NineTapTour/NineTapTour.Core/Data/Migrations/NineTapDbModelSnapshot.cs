@@ -180,9 +180,6 @@ namespace NineTapTour.Core.Data.Migrations
                     b.Property<decimal?>("SidePot")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<int?>("StartingAverage")
-                        .HasColumnType("int");
-
                     b.Property<bool?>("UseGame1")
                         .HasColumnType("bit");
 

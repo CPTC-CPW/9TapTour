@@ -138,12 +138,7 @@ A bowler earns **+1 pin on every 3rd entry in a row without cashing**, counted f
 3. **Doubles deduction rounding: confirmed.** 1st place with 5 pins keeps 2 (loses the larger half).
 4. **2-day group places: confirmed for now.** A 2-day bowler loses pins by the first place of their group.
 5. **Saved "true average": fixed in December 2026.** The value saved at finalize (shown as "30 AVG" in history) used to pick the 30 earlier entries with the **most prize money** instead of the most recent ones. It also counted a dropped 3-out-of-4 game's pins and cut decimals instead of rounding. It now uses the same rules as the 30 Entry AVG column. Entries finalized before the fix keep their old figure until that tournament is finalized again. Rounding (199.75 → 199.8) is confirmed.
-6. **Removing a finalized entry: fixed in December 2026.** Each entry now saves the bowler's average, handicap and bonus going into the tournament. These are the member-form values the entry was scored with, including any change you made during the tournament. When you remove a finalized entry, the app does the following:
-   - If the bowler still has other entries in that tournament, nothing changes.
-   - If a later tournament has been finalized for the bowler, nothing changes. Their member record already reflects that later tournament.
-   - Otherwise, their average, handicap and bonus go back to the values they went into the removed tournament with.
-
-   *Example: average 180 → 190 at tournament A, 190 → 195 at B, then B is removed: average 190, handicap 27, and the bonus they bowled B with.* Before this fix, the handicap and bonus went back one tournament too far. Entries finalized before the fix did not save an average, so for them the average comes from the previous tournament's ADJ AVG.
+6. **Removing an entry never changes the member record (December 2026).** The member's average, handicap and bonus only change when a tournament is finalized, and you can change them on the member form at any time. A tournament uses the values on the member form while it is open. If you remove an entry after finalizing and the bowler's values need to go back, update them on the member form. The app shows a reminder when you remove a finalized entry. Before this change, the app reset the member automatically, and the handicap and bonus went back one tournament too far.
 
 ---
 
@@ -168,6 +163,6 @@ Paths are relative to `NineTapTour/`. Line numbers are as of this branch.
 | Finalize writes Member Average/Handicap/Bonus + game snapshots | `FrmFinalizeTournament.cs:1620-1755` (singles member update `:1713-1727`; doubles `:1671-1680`; doubles 50% prize `:1664-1668`) |
 | Saved true average (`Game.LeagueAverage`) | `NineTapTour.Core/Repositories/FinalizeTempRepository.cs` `Get30GameAverage`, which reuses `FinalizeCalculationService.SumThirtyEntryHistory` / `ThirtyEntryAverage` (same as the grid); test `NineTapTour.IntegrationTests/ThirtyEntryAverageTests.cs` |
 | Member form average/handicap/bonus | `NineTapTour/Forms/FrmMemberData.cs:505-515, 574-619` |
-| Rollback on removing a finalized entry | `NineTapTour.Core/Services/EntryRemovalService.cs`, called from `NineTapTour/Forms/FrmMemberScores.cs` `RemoveParticipantFromTournament`; starting values saved on `Game.StartingAverage`/`Handicap`/`Bonus` by `ScoresService.SaveScoreEntry`, `ParticipantRepository` and the first finalize; tests `NineTapTour.IntegrationTests/EntryRemovalServiceTests.cs` |
+| Removing an entry (member record left alone, reminder when finalized) | `NineTapTour/Forms/FrmMemberScores.cs` `RemoveParticipantFromTournament` |
 | Single-member import sets Average/Handicap/Bonus from latest entry | `NineTapTour.Core/Import/MemberImportService.cs:52-63` |
 | Report average (2 dp) | `NineTapTour.Core/Calculations/ReportCalculations.cs:132-142` |
