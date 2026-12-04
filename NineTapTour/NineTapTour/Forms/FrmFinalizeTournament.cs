@@ -434,27 +434,8 @@ public partial class FrmFinalizeTournament : Form
 
         // Count current-tournament entries per member, and each member's non-cashing entries
         // in a row before this tournament. Together they decide the +1 per 3rd non-cashing entry.
-        var currentCountByMember = _currentTournamentBowlers
-            .GroupBy(b => b.MemberNumber)
-            .ToDictionary(g => g.Key, g => g.Count());
-
-        var nonCashingStreakByMember = new Dictionary<int, int>();
-        using (var db = dbFactory.CreateDbContext())
-        {
-            // Doubles entries earn no pins and do not count toward a singles run
-            var earlierEntries = db.Participants
-                .Where(p => p.Tournament.Id != selectedTournament.Id
-                         && p.Tournament.Date <= selectedTournament.Date
-                         && !p.Tournament.Doubles
-                         && p.Game.IsFinalized
-                         && memberNumbersInTournament.Contains(p.Member.Number))
-                .OrderByDescending(p => p.Tournament.Date)
-                .ThenByDescending(p => p.Game.Id)
-                .Select(p => new { MemberNumber = p.Member.Number, p.Game.MoneyWon })
-                .ToList();
-            foreach (var grp in earlierEntries.GroupBy(x => x.MemberNumber))
-                nonCashingStreakByMember[grp.Key] = FinalizeCalculationService.CountNonCashingStreak(grp.Select(x => x.MoneyWon));
-        }
+        var currentCountByMember = CountCurrentEntriesByMember();
+        var nonCashingStreakByMember = LoadNonCashingStreaks(memberNumbersInTournament);
 
         // Precompute per-member historical scratch/games for the 30-entry AVG preview.
         // We load the last (30 − currentCount) finalized entries per member so that
@@ -647,6 +628,36 @@ public partial class FrmFinalizeTournament : Form
     }
 
     /// <summary>
+    /// Counts each member's entries in this tournament.
+    /// </summary>
+    private Dictionary<int, int> CountCurrentEntriesByMember() =>
+        _currentTournamentBowlers
+            .GroupBy(b => b.MemberNumber)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+    /// <summary>
+    /// Counts each member's non-cashing entries in a row before this tournament, back to
+    /// their last cash. Singles, doubles and 2-day entries all count.
+    /// </summary>
+    private Dictionary<int, int> LoadNonCashingStreaks(HashSet<int> memberNumbers)
+    {
+        var streakByMember = new Dictionary<int, int>();
+        using var db = dbFactory.CreateDbContext();
+        var earlierEntries = db.Participants
+            .Where(p => p.Tournament.Id != selectedTournament.Id
+                     && p.Tournament.Date <= selectedTournament.Date
+                     && p.Game.IsFinalized
+                     && memberNumbers.Contains(p.Member.Number))
+            .OrderByDescending(p => p.Tournament.Date)
+            .ThenByDescending(p => p.Game.Id)
+            .Select(p => new { MemberNumber = p.Member.Number, p.Game.MoneyWon })
+            .ToList();
+        foreach (var grp in earlierEntries.GroupBy(x => x.MemberNumber))
+            streakByMember[grp.Key] = FinalizeCalculationService.CountNonCashingStreak(grp.Select(x => x.MoneyWon));
+        return streakByMember;
+    }
+
+    /// <summary>
     /// Builds the tournament grid for doubles tournaments.
     /// Each DoublesTeam produces two individual rows (one per member) that share the
     /// same place standing and combined HDCP total, making them appear as ties.
@@ -657,6 +668,10 @@ public partial class FrmFinalizeTournament : Form
         // --- Member numbers in this tournament, used by the historical look-ups below ---
         var memberNumbersInTournament = _currentTournamentBowlers
             .Select(b => b.MemberNumber).Distinct().ToHashSet();
+
+        // --- Inputs for the +1 per 3rd non-cashing entry ---
+        var currentCountByMember     = CountCurrentEntriesByMember();
+        var nonCashingStreakByMember = LoadNonCashingStreaks(memberNumbersInTournament);
 
         // --- Precompute 30-entry history for each member ---
         _history30ByMember.Clear();
@@ -748,8 +763,12 @@ public partial class FrmFinalizeTournament : Form
             // Whether the team cashed (and so _cashingGameIds) is resolved by
             // UpdateNewBonusPreview once both partners' rows exist, because it depends
             // on the live Earnings cells and must follow later director edits.
-            _bonusContextByGameId[m1.GameId] = new BonusContext(place, 0, 0, SidePot: 0, IsDoubles: true);
-            _bonusContextByGameId[m2.GameId] = new BonusContext(place, 0, 0, SidePot: 0, IsDoubles: true);
+            _bonusContextByGameId[m1.GameId] = new BonusContext(place,
+                nonCashingStreakByMember.GetValueOrDefault(m1.MemberNumber),
+                currentCountByMember.GetValueOrDefault(m1.MemberNumber), SidePot: 0, IsDoubles: true);
+            _bonusContextByGameId[m2.GameId] = new BonusContext(place,
+                nonCashingStreakByMember.GetValueOrDefault(m2.MemberNumber),
+                currentCountByMember.GetValueOrDefault(m2.MemberNumber), SidePot: 0, IsDoubles: true);
 
             _placedGameIds.Add(m1.GameId);
             _placedGameIds.Add(m2.GameId);
@@ -942,10 +961,12 @@ public partial class FrmFinalizeTournament : Form
 
         if (ctx.IsDoubles)
         {
-            // Doubles pairs lose half as many pins as an individual placing the same.
-            // The team cashes on either partner's Earnings, so read both rows live.
+            // Doubles pairs lose half as many pins as an individual placing the same, and
+            // earn pins for non-cashing entries just like singles. The team cashes on
+            // either partner's Earnings, so read both rows live.
             isCashing = IsDoublesTeamCashing(row, ctx.Placing);
-            newBonus  = FinalizeCalculationService.ComputeHalfRateBonus(baseBonus, ctx.Placing, isCashing);
+            newBonus  = FinalizeCalculationService.ComputeDoublesBonus(
+                baseBonus, ctx.Placing, isCashing, ctx.NonCashingStreak, ctx.CurrentEntries);
         }
         else
         {
@@ -1572,6 +1593,19 @@ public partial class FrmFinalizeTournament : Form
         // Track which members we've already updated so we do it once per member
         var updatedMembers = new HashSet<int>();
 
+        // The first finalize saves each member's average going into this tournament on their
+        // entries, next to the handicap and bonus, so removing an entry can put all three
+        // back. Read before the loop below overwrites Member.Average. When re-finalizing, the
+        // member already carries the post-tournament average, so the saved value is kept.
+        Dictionary<int, int?> startingAverageByMember = null;
+        if (!_isFinalized)
+        {
+            var numbers = _currentTournamentBowlers.Select(b => b.MemberNumber).Distinct().ToList();
+            startingAverageByMember = db.Members
+                .Where(m => numbers.Contains(m.Number))
+                .ToDictionary(m => m.Number, m => m.Average);
+        }
+
         for (int i = 0; i < dgvTournament.Rows.Count; i++)
         {
             var row = dgvTournament.Rows[i];
@@ -1601,6 +1635,8 @@ public partial class FrmFinalizeTournament : Form
 
                 int dblMemberNum = row.Cells["colMemberNumber"].Value is int dblMn ? dblMn : 0;
                 dblGame.LeagueAverage = finalizeTempRepository.Get30GameAverage(dblMemberNum, selectedTournament.Id);
+                if (startingAverageByMember != null && startingAverageByMember.TryGetValue(dblMemberNum, out int? dblStartAvg))
+                    dblGame.StartingAverage = dblStartAvg;
 
                 // Game.Bonus keeps the carry-in value this entry was scored with;
                 // New Bonus (the half-rate result for doubles) goes to the member below.
@@ -1657,6 +1693,8 @@ public partial class FrmFinalizeTournament : Form
             game.Bonus = baseBonus;
             double leagueAvg = finalizeTempRepository.Get30GameAverage(memberNumber, selectedTournament.Id);
             game.LeagueAverage = leagueAvg;
+            if (startingAverageByMember != null && startingAverageByMember.TryGetValue(memberNumber, out int? startAvg))
+                game.StartingAverage = startAvg;
 
             // Update the Member record once per member
             if (updatedMembers.Add(memberNumber))

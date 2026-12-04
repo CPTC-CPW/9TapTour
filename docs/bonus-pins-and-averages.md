@@ -113,7 +113,7 @@ A bowler earns **+1 pin on every 3rd entry in a row without cashing**, counted f
 - Teams are ranked by combined score, and tied teams share a place.
 - A team cashed only if **either** partner has place money entered.
 - Each partner loses **half the normal deduction, rounded up**, so they lose the larger half.
-- **Doubles entries earn no pins** and do not count toward a singles run of non-cashing entries.
+- **Non-cashing doubles entries earn pins exactly like singles.** Each one counts as a full entry toward the run in 4.3, which also carries across singles, doubles and 2-day tournaments. A doubles cash ends the run.
 
 | Team place (bowler has 5 pins) | Singles result | Doubles result |
 |---|---|---|
@@ -133,12 +133,17 @@ A bowler earns **+1 pin on every 3rd entry in a row without cashing**, counted f
 
 ## Notes / questions for the client
 
-1. **Doubles pins: confirmed for now.** Non-cashing doubles entries earn no pins.
+1. **Doubles pins: confirmed.** Non-cashing doubles entries earn pins the same as singles, with no half-rate adjustment. Only the deduction for cashing is halved.
 2. **Negative handicap above 220: confirmed.** A 230 average gets −9 pins per game, and that is subtracted.
 3. **Doubles deduction rounding: confirmed.** 1st place with 5 pins keeps 2 (loses the larger half).
 4. **2-day group places: confirmed for now.** A 2-day bowler loses pins by the first place of their group.
 5. **Saved "true average": fixed in December 2026.** The value saved at finalize (shown as "30 AVG" in history) used to pick the 30 earlier entries with the **most prize money** instead of the most recent ones. It also counted a dropped 3-out-of-4 game's pins and cut decimals instead of rounding. It now uses the same rules as the 30 Entry AVG column. Entries finalized before the fix keep their old figure until that tournament is finalized again. Rounding (199.75 → 199.8) is confirmed.
-6. **Removing a finalized entry (to discuss).** The app copies values from the bowler's previous tournament. The **average** comes out right: it is the ADJ AVG set when the previous tournament was finalized, which is the average the bowler had going into the removed tournament. The **handicap and bonus** are the values the bowler *bowled the previous tournament with*, so they go back one tournament too far. The handicap can then disagree with the average. *Example: average 180 → 190 at tournament A, 190 → 195 at B, then B is removed. The average returns to 190 (correct), but the handicap returns to 36 (from 180) instead of 27 (from 190).*
+6. **Removing a finalized entry: fixed in December 2026.** Each entry now saves the bowler's average, handicap and bonus going into the tournament. These are the member-form values the entry was scored with, including any change you made during the tournament. When you remove a finalized entry, the app does the following:
+   - If the bowler still has other entries in that tournament, nothing changes.
+   - If a later tournament has been finalized for the bowler, nothing changes. Their member record already reflects that later tournament.
+   - Otherwise, their average, handicap and bonus go back to the values they went into the removed tournament with.
+
+   *Example: average 180 → 190 at tournament A, 190 → 195 at B, then B is removed: average 190, handicap 27, and the bonus they bowled B with.* Before this fix, the handicap and bonus went back one tournament too far. Entries finalized before the fix did not save an average, so for them the average comes from the previous tournament's ADJ AVG.
 
 ---
 
@@ -153,7 +158,7 @@ Paths are relative to `NineTapTour/`. Line numbers are as of this branch.
 | Deduction by place, clamp 0..5 | `TournamentCalculations.cs:163-214` |
 | Cash line `(entries − comp) / 5` | `TournamentCalculations.cs:282-286`; no longer used for bonus pins (only paid bowlers cash) |
 | Place standings, ties, best entry only | `TournamentCalculations.cs:482-530`, `:617-652`; finalize use `FrmFinalizeTournament.cs` `LoadTournamentGrid` |
-| New Bonus (paid = cashed, +1 per 3rd non-cashing entry) | `NineTapTour.Core/Services/FinalizeCalculationService.cs:161-210` (`ComputeBonusPreview`, `PinsEarnedForNonCashingEntries`, `CountNonCashingStreak`); wired up in `FrmFinalizeTournament.cs:933-963`; run in a row `:436-457` (doubles earn no pins and are left out); money excluding side pots `ComputeMemberMoneyWon`; tests `NineTapTourTests/Services/FinalizeCalculationServiceTests.cs:286-345` |
+| New Bonus (paid = cashed, +1 per 3rd non-cashing entry) | `NineTapTour.Core/Services/FinalizeCalculationService.cs:161-210` (`ComputeBonusPreview`, `PinsEarnedForNonCashingEntries`, `CountNonCashingStreak`); wired up in `FrmFinalizeTournament.cs:933-963`; run in a row `LoadNonCashingStreaks` (singles, doubles and 2-day entries all count); doubles `ComputeDoublesBonus`; money excluding side pots `ComputeMemberMoneyWon`; tests `NineTapTourTests/Services/FinalizeCalculationServiceTests.cs:286-345` |
 | Doubles half-rate | `FinalizeCalculationService.cs` `ComputeHalfRateBonus`; team cashing (money only) `FrmFinalizeTournament.cs:970`; tests `NineTapTourTests/Characterization/FormInternalsCharacterizationTests.cs:16-34` |
 | Older unused loss-streak code | `TournamentCalculations.cs:105-154` (`GetAdjustedBonusPins`, `AddToBonusPins`), `:223-263`; only callers are `CalculationsTest.cs:119-149`. Superseded by `PinsEarnedForNonCashingEntries` |
 | 2-day placing | Group start stored as `PlaceStanding` by `FrmTournamentResults`; used as the placing in `FrmFinalizeTournament.cs` `LoadTournamentGrid` |
@@ -163,6 +168,6 @@ Paths are relative to `NineTapTour/`. Line numbers are as of this branch.
 | Finalize writes Member Average/Handicap/Bonus + game snapshots | `FrmFinalizeTournament.cs:1620-1755` (singles member update `:1713-1727`; doubles `:1671-1680`; doubles 50% prize `:1664-1668`) |
 | Saved true average (`Game.LeagueAverage`) | `NineTapTour.Core/Repositories/FinalizeTempRepository.cs` `Get30GameAverage`, which reuses `FinalizeCalculationService.SumThirtyEntryHistory` / `ThirtyEntryAverage` (same as the grid); test `NineTapTour.IntegrationTests/ThirtyEntryAverageTests.cs` |
 | Member form average/handicap/bonus | `NineTapTour/Forms/FrmMemberData.cs:505-515, 574-619` |
-| Rollback on removing a finalized entry | `NineTapTour/Forms/FrmMemberScores.cs:1619-1634` |
+| Rollback on removing a finalized entry | `NineTapTour.Core/Services/EntryRemovalService.cs`, called from `NineTapTour/Forms/FrmMemberScores.cs` `RemoveParticipantFromTournament`; starting values saved on `Game.StartingAverage`/`Handicap`/`Bonus` by `ScoresService.SaveScoreEntry`, `ParticipantRepository` and the first finalize; tests `NineTapTour.IntegrationTests/EntryRemovalServiceTests.cs` |
 | Single-member import sets Average/Handicap/Bonus from latest entry | `NineTapTour.Core/Import/MemberImportService.cs:52-63` |
 | Report average (2 dp) | `NineTapTour.Core/Calculations/ReportCalculations.cs:132-142` |

@@ -246,6 +246,19 @@ public class FinalizeCalculationService : IFinalizeCalculationService
     }
 
     /// <summary>
+    /// New bonus for a doubles bowler: a cashing team loses pins at half rate
+    /// (<see cref="ComputeHalfRateBonus"/>); otherwise the bowler earns +1 for every 3rd
+    /// non-cashing entry in a row, the same as singles.
+    /// </summary>
+    public static int ComputeDoublesBonus(int baseBonus, int place, bool isCashing,
+        int nonCashingStreak, int currentEntryCount)
+    {
+        if (isCashing) return ComputeHalfRateBonus(baseBonus, place, true);
+        int pinsEarned = PinsEarnedForNonCashingEntries(nonCashingStreak, currentEntryCount);
+        return TournamentCalculations.ValidateBonusPins(baseBonus + pinsEarned);
+    }
+
+    /// <summary>
     /// Applies the 9-Tap half-rate bonus rule for doubles tournaments.
     /// Cashers lose half as many bonus pins (magnitude rounded up so the bowler
     /// retains more pins). Non-cashers keep their base bonus unchanged.

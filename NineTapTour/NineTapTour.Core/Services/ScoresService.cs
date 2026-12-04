@@ -413,11 +413,13 @@ public class ScoresService : IScoresService
             // member form keeps in step with the average the director last saved.
             player.Game.Handicap = currentMem.Handicap;
             player.Game.Bonus = currentMem.Bonus;
+            player.Game.StartingAverage = currentMem.Average;
         }
         else
         {
             player.Game.Bonus = currentGame.Bonus;
             player.Game.Handicap = currentGame.Handicap;
+            player.Game.StartingAverage = currentGame.StartingAverage;
         }
 
         // If comp entry was checked, set IsComp to true in game table

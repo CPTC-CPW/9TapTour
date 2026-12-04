@@ -285,7 +285,7 @@ namespace NineTapTourTests.Services
 
         // --- ComputeBonusPreview (New Bonus: cash deduction, +1 per 3rd non-cashing entry) ---
 
-        [DataTestMethod]
+        [TestMethod]
         // Paid 1st place: all bonus pins removed
         [DataRow(5, 1, 0, 1, 300.0, 0, true, 0)]
         // Paid 3rd place (2nd-5th): 3 pins removed
@@ -326,6 +326,26 @@ namespace NineTapTourTests.Services
             Assert.AreEqual(expectedBonus, result.DisplayBonus);
             Assert.AreEqual(expectedCashing, result.IsCashing);
             Assert.AreEqual(expectedPinsEarned, result.PinsEarned);
+        }
+
+        [TestMethod]
+        // Cashing team, 1st place with 5 pins: half of 5 rounded up is lost, keeps 2
+        [DataRow(5, 1, true, 2, 1, 2)]
+        // Cashing team, 7th place: half of 2 is lost
+        [DataRow(4, 7, true, 0, 1, 3)]
+        // Not cashing, 3rd non-cashing entry in a row: +1, same as singles
+        [DataRow(2, 4, false, 2, 1, 3)]
+        // Not cashing, not yet at the 3rd entry: no change
+        [DataRow(2, 4, false, 1, 1, 2)]
+        // Not cashing, two entries here reach 6 in a row from 4: +1
+        [DataRow(1, 9, false, 4, 2, 2)]
+        // Capped at 5 pins
+        [DataRow(5, 9, false, 2, 1, 5)]
+        public void ComputeDoublesBonus_HalfDeductionsFullGains(
+            int baseBonus, int place, bool isCashing, int streak, int currCount, int expected)
+        {
+            Assert.AreEqual(expected,
+                FinalizeCalculationService.ComputeDoublesBonus(baseBonus, place, isCashing, streak, currCount));
         }
 
         [TestMethod]
