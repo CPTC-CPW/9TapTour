@@ -441,7 +441,7 @@ public partial class FrmFinalizeTournament : Form
         var nonCashingStreakByMember = new Dictionary<int, int>();
         using (var db = dbFactory.CreateDbContext())
         {
-            // Doubles entries are left out until the half-pin rule for doubles is settled
+            // Doubles entries earn no pins and do not count toward a singles run
             var earlierEntries = db.Participants
                 .Where(p => p.Tournament.Id != selectedTournament.Id
                          && p.Tournament.Date <= selectedTournament.Date
