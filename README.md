@@ -6,7 +6,7 @@ replace the current program being used by the client to run future 9-Tap
 tournaments.
 
 ## Getting Started With 9TapTour Step-By-Step Instructions
-We are using Visual Studio 2026 and SQL Server. This will also work using Visual Studio 2017+.
+We are using Visual Studio 2026 and SQL Server.
 
 1. Clone the project and then build in Visual Studio
 
@@ -17,9 +17,12 @@ We are using Visual Studio 2026 and SQL Server. This will also work using Visual
 ### Prerequisites
 The current build is being built on Windows machines through Visual Studio 2026 and .NET 10.
 
-* [Download Office 365](https://www.microsoft.com/en-us/education/products/office) Free for students (required in import program to transform old Excel format).
 * [Download Visual Studio 2026](https://visualstudio.microsoft.com/downloads/)
 * [.NET 10 SDK](https://dotnet.microsoft.com/download/visual-studio-sdks) - Comes with VS2026
+
+Excel files are read and written with ClosedXML, so Microsoft Office isn't needed to build or run either app. The
+only exception is the member import app's one-time **Convert .xls to .xlsx** button, which uses Excel on the PC it
+runs on.
 
 ## Architecture
 
