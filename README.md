@@ -6,20 +6,36 @@ replace the current program being used by the client to run future 9-Tap
 tournaments.
 
 ## Getting Started With 9TapTour Step-By-Step Instructions
-We are using Visual Studio 2026 and SQL Server. This will also work using Visual Studio 2017+.
 
-1. Clone the project and then build in Visual Studio
+### Prerequisites
+The current build is being built on Windows machines through Visual Studio 2026 and .NET 11.
+
+* [Download Visual Studio 2026](https://visualstudio.microsoft.com/downloads/)
+* [.NET 11 SDK](https://dotnet.microsoft.com/download/visual-studio-sdks) - Comes with VS2026
+* SQL Server Express LocalDB (the `MSSQLLocalDB` instance) - the **SQL Server Express LocalDB** component in the
+  Visual Studio Installer. If it's missing, the apps offer to install it when they open.
+
+Excel files are read and written with ClosedXML, so Microsoft Office isn't needed to build or run either app. The
+only exception is the member import app's one-time **Convert .xls to .xlsx** button, which uses Excel on the PC it
+runs on.
+
+### Steps
+
+1. Clone the project, open `NineTapTour/NineTapTour.sln` in Visual Studio and build it
 
 2. Run `Update-Database` in the Package Manager Console
 
 3. Run the member import program to import data (must have sample files from client)
 
-### Prerequisites
-The current build is being built on Windows machines through Visual Studio 2026 and .NET 11.
+### Running Tests
 
-* [Download Office 365](https://www.microsoft.com/en-us/education/products/office) Free for students (required in import program to transform old Excel format).
-* [Download Visual Studio 2026](https://visualstudio.microsoft.com/downloads/)
-* [.NET 11 SDK](https://dotnet.microsoft.com/download/visual-studio-sdks) - Comes with VS2026
+```bash
+dotnet test NineTapTour/NineTapTour.sln
+```
+
+`NineTapTourTests` has the unit tests. `NineTapTour.IntegrationTests` needs LocalDB running
+(`sqllocaldb start MSSQLLocalDB`): each run creates its own uniquely named database, migrates and seeds it, and drops
+it at the end, so it never touches your development data. CI runs both on every push and pull request to `main`.
 
 ## Architecture
 
@@ -71,22 +87,7 @@ VERSION=3.3.0 bash packaging/package.sh
 Setting `NINETAP_UPDATE_SOURCE` to the resulting `dist` folder makes an installed app update from it instead of
 GitHub, to try out a release before publishing it.
 
-### Moving from ClickOnce
-
-Before Velopack, the apps were ClickOnce installs updated from `ninetap.azurewebsites.net`. Version 3.3.0 is the
-last ClickOnce release and moves each PC over by itself:
-
-1. Publish 3.3.0 with the **Release** workflow first, so the Velopack installers are on GitHub.
-2. Then publish 3.3.0 of both apps with ClickOnce from Visual Studio as before (the profiles are already at 3.3.0.0).
-3. The next time the client opens an app, ClickOnce updates it to 3.3.0, which downloads and silently installs the
-   Velopack copy, opens it, and deletes the ClickOnce shortcuts. The Velopack copy then asks Windows to uninstall the
-   ClickOnce copy; the client chooses **Remove the application from this computer**. If the download fails (offline),
-   the ClickOnce copy opens as usual and tries again next time.
-4. Keep the ClickOnce site up until every PC has moved over. Don't publish ClickOnce again.
-
-The data isn't affected: it's in the LocalDB database, not the app's folder.
-
-### Coding Style Requirements
+## Coding Style Requirements
 Reference the [code style requirements](CodingStyle.md) for more information.
 
 ## Authors 
