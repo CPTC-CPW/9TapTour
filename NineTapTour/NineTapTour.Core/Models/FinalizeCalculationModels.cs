@@ -25,9 +25,10 @@ public record UseGameFlags(bool Game1, bool Game2, bool Game3, bool Game4);
 
 /// <summary>
 /// Result of the bonus preview computation for a loaded row: the value shown in the
-/// Bonus column plus flags telling the form which tracking sets to update.
+/// New Bonus column, whether the member cashed, and how many pins they earned for
+/// non-cashing entries (before the 5-pin cap).
 /// </summary>
-public record BonusPreviewResult(int DisplayBonus, bool IsCashing, bool AwardedThirdEntryBonus);
+public record BonusPreviewResult(int DisplayBonus, bool IsCashing, int PinsEarned);
 
 /// <summary>
 /// One historical finalized game record used when accumulating the 30-entry average window.

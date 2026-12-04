@@ -67,16 +67,19 @@ public interface IFinalizeCalculationService
 
     /// <summary>
     /// Computes the New Bonus column for a row: the bonus pins the member carries out of
-    /// this tournament. Pins are deducted from members who cashed — those who won place
-    /// money or finished within the cash line — and +1 pin is awarded to members reaching
-    /// their 3rd total entry (not cashing, not a 2-day championship).
+    /// this tournament. Members who were paid place money lose pins by place. Members who
+    /// were not earn +1 for every 3rd non-cashing entry in a row. Singles and 2-day
+    /// championships both use this rule.
     /// </summary>
+    /// <param name="nonCashingStreak">
+    /// Non-cashing entries in a row before this tournament, counted back to the last cash.
+    /// </param>
     /// <param name="memberMoneyWon">
     /// Place money the member won across all of their entries, excluding side pots.
-    /// Any amount above zero makes the member a casher regardless of the cash line.
+    /// Only an amount above zero makes the member a casher.
     /// </param>
-    BonusPreviewResult ComputeBonusPreview(int baseBonus, int memberPlacing, int cashLine, bool isTwoDay,
-        int historicalEntryCount, int currentEntryCount, decimal memberMoneyWon);
+    BonusPreviewResult ComputeBonusPreview(int baseBonus, int memberPlacing, int nonCashingStreak,
+        int currentEntryCount, decimal memberMoneyWon);
 
     /// <summary>
     /// Resolves the handicap shown in the grid. While the tournament is open the Member

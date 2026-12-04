@@ -73,8 +73,7 @@ A bowler always has **between 0 and 5** bonus pins. The New Bonus column on the 
 ### 4.1 Who "cashed"?
 
 1. **Places:** each bowler is ranked by their **best entry only**. Their other entries get no place. Tied scores share a place, and the next place is skipped (1, 2, 2, 4…).
-2. **Cash line** = (total entries − comp entries) ÷ 5, rounded down. Every entry counts, including re-entries. *Example: 52 entries with 2 comps gives 50 ÷ 5 = **10** paid places.*
-3. A bowler **cashed** if they placed **and** either finished within the cash line **or** have place money entered on any of their entries. **Side-pot money does not count.** So a bowler you pay below the line still loses pins, and so does a winner in a tournament with fewer than 5 paid entries (where the cash line is 0).
+2. A bowler **cashed** only if they placed **and** have place money entered on any of their entries. **Side-pot money does not count.** A bowler who finishes high but is not paid keeps their pins.
 
 ### 4.2 Losing pins (bowlers who cashed)
 
@@ -89,28 +88,32 @@ The result never goes below 0.
 
 ### 4.3 Gaining pins (bowlers who did not cash)
 
-The app adds pins in **only one case**: a bowler gets **+1 pin when they reach their 3rd entry ever**. That means fewer than 3 finalized entries before this tournament, and 3 or more counting this one. They must also not have cashed in this tournament. The result is still capped at 5.
+A bowler earns **+1 pin on every 3rd entry in a row without cashing**, counted from their last cash. A brand-new bowler counts from their first entry, so their 3rd entry ever earns the first pin. The pin is earned on that 3rd entry and used from the bowler's **next** tournament. The count then starts again, so the 6th, 9th, 12th… non-cashing entries each earn another pin. The result is still capped at 5.
 
-> Example: 1 earlier entry + 2 entries today = 3rd entry, so +1. 3 earlier entries + 1 today: no change.
+- Every entry counts, including several entries in one tournament. A bowler 2 entries into a run who bowls 4 entries today reaches 6 in a row and earns **+2**.
+- Cashing removes pins as in 4.2, earns nothing, and starts the count again at 0.
+- This matches the old spreadsheets: replaying the imported history with this rule gives the recorded bonus for about 9 of every 10 non-cashing tournaments.
 
-**The app does not add pins for a run of entries without cashing.** That logic exists in the code but is switched off. See Note 1.
+### 4.4 Worked example (singles)
 
-### 4.4 Worked example (singles, cash line 10)
+"In a row" is the number of non-cashing entries since the bowler last cashed, before today.
 
-| Bowler | Bonus in | Best place | Place money | Earlier entries / today | New bonus | Why |
+| Bowler | Bonus in | Best place | Place money | In a row / entries today | New bonus | Why |
 |---|---|---|---|---|---|---|
-| A | 4 | 1 | $300 | 40 / 2 | **0** | 1st: all removed |
-| B | 5 | 3 (tie) | $150 | 25 / 1 | **2** | 2nd–5th: −3 |
-| C | 1 | 8 | $60 | 12 / 1 | **0** | −2, but never below 0 |
-| D | 2 | 13 | $25 | 9 / 1 | **1** | paid below the line, so cashed; 11th+: −1 |
-| E | 0 | 20 | – | 1 / 2 | **1** | 3rd entry ever: +1 |
-| F | 3 | 25 | – | 30 / 3 | **3** | no change |
+| A | 4 | 1 | $300 | 7 / 2 | **0** | 1st: all removed |
+| B | 5 | 3 (tie) | $150 | 2 / 1 | **2** | 2nd–5th: −3 |
+| C | 1 | 8 | $60 | 0 / 1 | **0** | −2, but never below 0 |
+| D | 2 | 13 | $25 | 4 / 1 | **1** | 11th+: −1 |
+| E | 3 | 6 | – | 4 / 1 | **3** | placed but not paid: keeps pins; 5th in a row, no pin yet |
+| F | 0 | 20 | – | 2 / 1 | **1** | 3rd entry ever: +1 |
+| G | 2 | 25 | – | 2 / 4 | **4** | reaches 6 in a row: +2 |
 
 ### 4.5 Doubles
 
-- Teams are ranked by combined score, and tied teams share a place. Cash line = number of teams ÷ 5, rounded down. **Comp entries are ignored** in doubles.
-- A team cashed if it finished within the cash line or **either** partner has place money entered.
-- Each partner loses **half the normal deduction, rounded up**, so they lose the larger half. The 3rd-entry +1 pin does **not** apply in doubles.
+- Teams are ranked by combined score, and tied teams share a place.
+- A team cashed only if **either** partner has place money entered.
+- Each partner loses **half the normal deduction, rounded up**, so they lose the larger half.
+- **Gaining pins in doubles is not built yet.** You said doubles entries count as half a pin, rounded up for the whole tournament. Until that rule is confirmed (see Note 1), doubles entries earn no pins and do not count toward a singles run.
 
 | Team place (bowler has 5 pins) | Singles result | Doubles result |
 |---|---|---|
@@ -123,19 +126,19 @@ The app adds pins in **only one case**: a bowler gets **+1 pin when they reach t
 
 ### 4.6 2-Day championships and manual changes
 
-- **2-Day championships:** no pins are added or removed automatically. You type each bowler's New Bonus, and the app keeps it between 0 and 5.
+- **2-Day championships** follow the singles rules. Each bowler's place is the first place of their group on the Results screen, so everyone paid in the "5–8" group loses pins as 5th place (−3).
 - You can correct a bowler's incoming bonus in the **Bonus** column on the Finalize screen, or on the member form, which also allows only 0–5. The change applies to all of that bowler's entries and updates New Bonus.
 
 ---
 
 ## Notes / questions for the client
 
-1. **Pins for entries without cashing are switched off.** The code has an unused rule. It counts entries without cashing since the bowler's last cashing tournament, minus every 3 already rewarded. It gives +1 when this tournament brings that count to 3, or +2 when 4 entries today bring it to 6. Separately, 3 or more entries in one tournament always give +1. The Finalize screen never uses this rule. Today the only automatic gain is the 3rd-entry pin. **Should bowlers earn pins after a run of entries without cashing? If so, what exactly is the rule?**
-2. **Negative handicap above 220.** A 230 average gets −9 pins per game. Some code comments assume 220+ bowlers get 0. **Should handicap stop at 0?**
-3. **Doubles rounding.** The code rounds the half deduction *against* the bowler: 1st place with 5 pins keeps 2. One code comment says the opposite, that the bowler keeps more. **Which is correct?** The 3rd-entry pin also never applies in doubles, and comps are ignored in the doubles cash line. Please confirm both.
-4. **Cash line vs. places paid.** The Results screen lets you choose how many places to pay. The bonus logic uses (entries − comps) ÷ 5, plus anyone you entered money for. They usually agree, but if you pay fewer places than the formula, bowlers inside the formula's line still lose pins.
-5. **Saved "true average": fixed in December 2026.** The value saved at finalize (shown as "30 AVG" in history) used to pick the 30 earlier entries with the **most prize money** instead of the most recent ones. It also counted a dropped 3-out-of-4 game's pins and cut decimals instead of rounding. It now uses the same rules as the 30 Entry AVG column. Entries finalized before the fix keep their old figure until that tournament is finalized again. **Please confirm rounding (199.75 → 199.8) is what you want.**
-6. **Removing a finalized entry** resets the member to their latest remaining entry. The average is reset to the average set after that tournament, but the handicap and bonus are reset to the values from before it. So the handicap may not match the average. Check these members after removing an entry.
+1. **Doubles pins (open).** You said doubles entries count as half a bonus pin, rounded up for the whole tournament (1.5 → 2). We need one more detail: does each non-cashing doubles entry earn ½ pin by itself (1 entry = ½, rounded up to 1), or does it count as ½ of an entry toward the 3-in-a-row run? And does a doubles entry continue or break a singles run?
+2. **Negative handicap above 220: confirmed.** A 230 average gets −9 pins per game, and that is subtracted.
+3. **Doubles deduction rounding: confirmed.** 1st place with 5 pins keeps 2 (loses the larger half).
+4. **2-day group places.** A 2-day bowler's place is the first place of their group. **Is that the right place to deduct by, or should it use each bowler's own finish?**
+5. **Saved "true average": fixed in December 2026.** The value saved at finalize (shown as "30 AVG" in history) used to pick the 30 earlier entries with the **most prize money** instead of the most recent ones. It also counted a dropped 3-out-of-4 game's pins and cut decimals instead of rounding. It now uses the same rules as the 30 Entry AVG column. Entries finalized before the fix keep their old figure until that tournament is finalized again. Rounding (199.75 → 199.8) is confirmed.
+6. **Removing a finalized entry (to discuss).** The member is reset to their latest remaining entry. The average is reset to the average set after that tournament, but the handicap and bonus are reset to the values from before it. So the handicap may not match the average. You think the average should also go back to the pre-tournament value; we'll settle this before changing it.
 
 ---
 
@@ -148,12 +151,12 @@ Paths are relative to `NineTapTour/`. Line numbers are as of this branch.
 | Handicap formula, cap 70, no floor | `NineTapTour.Core/Calculations/TournamentCalculations.cs:55-65` (tests `NineTapTourTests/CalculationsTest.cs:93-105`) |
 | Entry handicap/bonus: member live vs. game snapshot | `TournamentCalculations.cs:75-92`; first snapshot at entry creation `NineTapTour.Core/Services/ScoresService.cs:410-421` |
 | Deduction by place, clamp 0..5 | `TournamentCalculations.cs:163-214` |
-| Cash line `(entries − comp) / 5` | `TournamentCalculations.cs:282-286`; singles use `NineTapTour/Forms/FrmFinalizeTournament.cs:454-457`; doubles (teams, comp = 0) `:751-753` |
-| Place standings, ties, best entry only | `TournamentCalculations.cs:482-530`, `:617-652`; finalize use `FrmFinalizeTournament.cs:450-452, 513-526` |
-| New Bonus (cashing test + 3rd-entry +1) | `NineTapTour.Core/Services/FinalizeCalculationService.cs:146-176`; wired up in `FrmFinalizeTournament.cs:954-996`; entry counts `:460-477`; money excluding side pots `:1023-1050`; tests `NineTapTourTests/Services/FinalizeCalculationServiceTests.cs:286-332` |
-| Doubles half-rate | `FinalizeCalculationService.cs:213-229` (conflicting comments at 215-216 vs 223-224); team cashing `FrmFinalizeTournament.cs:1003-1010`; tests `NineTapTourTests/Characterization/FormInternalsCharacterizationTests.cs:16-34` |
-| Unused loss-streak rule | `TournamentCalculations.cs:105-154` (`GetAdjustedBonusPins`, `AddToBonusPins`), `:223-263` (`DoesGetBonus`, `FindLastCashedTourneyIndex`); only callers are `CalculationsTest.cs:119-149` |
-| 2-day manual New Bonus | `FrmFinalizeTournament.cs:143, 980-986, 1328-1343` |
+| Cash line `(entries − comp) / 5` | `TournamentCalculations.cs:282-286`; no longer used for bonus pins (only paid bowlers cash) |
+| Place standings, ties, best entry only | `TournamentCalculations.cs:482-530`, `:617-652`; finalize use `FrmFinalizeTournament.cs` `LoadTournamentGrid` |
+| New Bonus (paid = cashed, +1 per 3rd non-cashing entry) | `NineTapTour.Core/Services/FinalizeCalculationService.cs:161-210` (`ComputeBonusPreview`, `PinsEarnedForNonCashingEntries`, `CountNonCashingStreak`); wired up in `FrmFinalizeTournament.cs:933-963`; run in a row `:436-457` (doubles left out); money excluding side pots `ComputeMemberMoneyWon`; tests `NineTapTourTests/Services/FinalizeCalculationServiceTests.cs:286-345` |
+| Doubles half-rate | `FinalizeCalculationService.cs` `ComputeHalfRateBonus`; team cashing (money only) `FrmFinalizeTournament.cs:970`; tests `NineTapTourTests/Characterization/FormInternalsCharacterizationTests.cs:16-34` |
+| Older unused loss-streak code | `TournamentCalculations.cs:105-154` (`GetAdjustedBonusPins`, `AddToBonusPins`), `:223-263`; only callers are `CalculationsTest.cs:119-149`. Superseded by `PinsEarnedForNonCashingEntries` |
+| 2-day placing | Group start stored as `PlaceStanding` by `FrmTournamentResults`; used as the placing in `FrmFinalizeTournament.cs` `LoadTournamentGrid` |
 | Scoring math (row totals, 3-of-4 drop) | `FinalizeCalculationService.cs:21-47, 103-144, 183-198`; Results screen `NineTapTour.Core/Services/WinnersService.cs:62-137` |
 | 30 Entry AVG (grid) | `FinalizeCalculationService.cs:62-91`; `FrmFinalizeTournament.cs:479-511, 1147-1175`. Doubles passes `currentEntryCount: 2` (a game count, not an entry count) at `:704-706` |
 | ADJ AVG default, copy to all entries, validation | `FrmFinalizeTournament.cs:614`, `:1274-1287`, `:1560-1614` |

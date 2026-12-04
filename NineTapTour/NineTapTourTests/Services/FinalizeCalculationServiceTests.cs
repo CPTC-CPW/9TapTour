@@ -283,52 +283,65 @@ namespace NineTapTourTests.Services
             Assert.AreEqual(new UseGameFlags(true, false, true, true), flags);
         }
 
-        // --- ComputeBonusPreview (New Bonus: cash deduction + third-entry bonus) ---
+        // --- ComputeBonusPreview (New Bonus: cash deduction, +1 per 3rd non-cashing entry) ---
 
         [DataTestMethod]
-        // Cashing 1st place: all bonus pins removed
-        [DataRow(5, 1, 3, false, 5, 1, 0.0, 0, true, false)]
-        // Cashing 3rd place (2nd-5th): 3 pins removed
-        [DataRow(5, 3, 3, false, 0, 1, 0.0, 2, true, false)]
-        // Placed below the cash line without money: no deduction
-        [DataRow(5, 4, 3, false, 0, 1, 0.0, 5, false, false)]
-        // Not placed at all: no deduction
-        [DataRow(5, 0, 3, false, 0, 1, 0.0, 5, false, false)]
-        // Third total entry: +1 bonus pin
-        [DataRow(4, 0, 3, false, 2, 1, 0.0, 5, false, true)]
-        // Third entry bump capped at 5 pins
-        [DataRow(5, 0, 3, false, 2, 1, 0.0, 5, false, true)]
-        // One prior entry, three entries here (4 total): still crosses the 3rd entry
-        [DataRow(4, 0, 3, false, 1, 3, 0.0, 5, false, true)]
-        // No prior entries, three entries here: crosses the 3rd entry
-        [DataRow(4, 0, 3, false, 0, 3, 0.0, 5, false, true)]
-        // Already had three finalized entries before this tournament: no bump
-        [DataRow(4, 0, 3, false, 3, 1, 0.0, 4, false, false)]
-        // Two entries in total: not yet at the 3rd entry
-        [DataRow(4, 0, 3, false, 1, 1, 0.0, 4, false, false)]
-        // 2-day championship: third-entry bump suppressed
-        [DataRow(4, 0, 0, true, 2, 1, 0.0, 4, false, false)]
-        // Cashing suppresses the third-entry bump
-        [DataRow(4, 1, 3, false, 2, 1, 0.0, 0, true, false)]
-        // Won money with a cash line of 0 (fewer than five entries): still deducted.
-        // This is the case that previously let the winner keep — and gain — bonus pins.
-        [DataRow(1, 1, 0, false, 2, 1, 120.0, 0, true, false)]
-        // Won money below the cash line: deducted at their actual placement
-        [DataRow(5, 7, 3, false, 0, 1, 40.0, 3, true, false)]
-        // 2-day championship winners are never auto-deducted (PlaceStanding is a round group)
-        [DataRow(4, 1, 0, true, 0, 1, 200.0, 4, false, false)]
+        // Paid 1st place: all bonus pins removed
+        [DataRow(5, 1, 0, 1, 300.0, 0, true, 0)]
+        // Paid 3rd place (2nd-5th): 3 pins removed
+        [DataRow(5, 3, 0, 1, 150.0, 2, true, 0)]
+        // Paid 7th place (6th-10th): 2 pins removed
+        [DataRow(5, 7, 0, 1, 40.0, 3, true, 0)]
+        // Paid 14th place (11th and below): 1 pin removed
+        [DataRow(5, 14, 0, 1, 65.0, 4, true, 0)]
+        // Placed high but not paid: keeps pins (only paid bowlers lose them)
+        [DataRow(5, 2, 0, 1, 0.0, 5, false, 0)]
         // Money with no placement recorded: nothing to deduct against
-        [DataRow(4, 0, 3, false, 0, 1, 50.0, 4, false, false)]
-        public void ComputeBonusPreview_MatchesFormBehavior(
-            int baseBonus, int placing, int cashLine, bool isTwoDay, int histCount, int currCount,
-            double moneyWon, int expectedBonus, bool expectedCashing, bool expectedThirdEntry)
+        [DataRow(4, 0, 0, 1, 50.0, 4, false, 0)]
+        // Cashing ends the streak with no gain, even when it would have reached 3
+        [DataRow(4, 12, 2, 1, 65.0, 3, true, 0)]
+        // Brand-new bowler, 3rd entry overall: earns +1 (used from the next tournament)
+        [DataRow(0, 0, 2, 1, 0.0, 1, false, 1)]
+        // Brand-new bowler, 2nd entry: nothing yet
+        [DataRow(0, 0, 1, 1, 0.0, 0, false, 0)]
+        // Three entries in a bowler's first tournament: +1
+        [DataRow(0, 0, 0, 3, 0.0, 1, false, 1)]
+        // 3rd non-cashing entry since the last cash: +1
+        [DataRow(2, 0, 2, 1, 0.0, 3, false, 1)]
+        // 4th non-cashing entry: the pin was already earned on the 3rd
+        [DataRow(2, 0, 3, 1, 0.0, 2, false, 0)]
+        // 6th non-cashing entry in a row: another +1
+        [DataRow(3, 0, 5, 1, 0.0, 4, false, 1)]
+        // Two into a streak, four entries here (6 in a row): +2
+        [DataRow(1, 0, 2, 4, 0.0, 3, false, 2)]
+        // Capped at 5 pins
+        [DataRow(5, 0, 2, 1, 0.0, 5, false, 1)]
+        public void ComputeBonusPreview_AppliesBonusRules(
+            int baseBonus, int placing, int streak, int currCount,
+            double moneyWon, int expectedBonus, bool expectedCashing, int expectedPinsEarned)
         {
             BonusPreviewResult result = service.ComputeBonusPreview(
-                baseBonus, placing, cashLine, isTwoDay, histCount, currCount, (decimal)moneyWon);
+                baseBonus, placing, streak, currCount, (decimal)moneyWon);
 
             Assert.AreEqual(expectedBonus, result.DisplayBonus);
             Assert.AreEqual(expectedCashing, result.IsCashing);
-            Assert.AreEqual(expectedThirdEntry, result.AwardedThirdEntryBonus);
+            Assert.AreEqual(expectedPinsEarned, result.PinsEarned);
+        }
+
+        [TestMethod]
+        public void CountNonCashingStreak_StopsAtTheMostRecentCash()
+        {
+            // Newest first: two misses, then a cash, then older misses that no longer count
+            decimal?[] moneyWon = [null, 0m, 65m, null, null];
+            Assert.AreEqual(2, FinalizeCalculationService.CountNonCashingStreak(moneyWon));
+        }
+
+        [TestMethod]
+        public void CountNonCashingStreak_NeverCashedCountsEveryEntry()
+        {
+            decimal?[] moneyWon = [null, 0m, null];
+            Assert.AreEqual(3, FinalizeCalculationService.CountNonCashingStreak(moneyWon));
+            Assert.AreEqual(0, FinalizeCalculationService.CountNonCashingStreak([]));
         }
 
         // --- ResolveDisplayHandicap (carry-in handicap for a grid row in LoadTournamentGrid) ---

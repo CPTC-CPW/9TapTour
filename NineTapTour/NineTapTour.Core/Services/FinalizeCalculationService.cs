@@ -158,36 +158,56 @@ public class FinalizeCalculationService : IFinalizeCalculationService
         return new UseGameFlags(g1Checked, g2Checked, g3Checked, g4Checked);
     }
 
-    public BonusPreviewResult ComputeBonusPreview(int baseBonus, int memberPlacing, int cashLine, bool isTwoDay,
-        int historicalEntryCount, int currentEntryCount, decimal memberMoneyWon)
+    public BonusPreviewResult ComputeBonusPreview(int baseBonus, int memberPlacing, int nonCashingStreak,
+        int currentEntryCount, decimal memberMoneyWon)
     {
-        // A bowler cashes when the director awarded them place money, or when they finished
-        // within the cash line. The money check matters because the cash line
-        // ((entries - comps) / 5) rounds down to 0 in tournaments with fewer than five
-        // entries, which would otherwise let the winner keep their bonus pins.
-        // 2-day championships store a round group in PlaceStanding rather than a placement,
-        // so the place-based deduction never applies to them.
-        bool isCashing = !isTwoDay && memberPlacing > 0
-                      && (memberMoneyWon > 0 || memberPlacing <= cashLine);
-        int displayBonus = isCashing
-            ? TournamentCalculations.DeductFromBonusPins(memberPlacing, baseBonus)
-            : baseBonus;
-
-        // Award +1 bonus pin to new bowlers who reach their 3rd total entry in this
-        // tournament (fewer than 3 finalized entries before it, 3 or more including it),
-        // but only when they are not cashing. A bowler with one prior entry who bowls
-        // three entries here still crosses the threshold and still earns the pin.
-        // Not applicable to 2-day championships (earnings are set manually).
-        bool awardedThirdEntryBonus = false;
-        bool reachesThirdEntry = historicalEntryCount < 3
-                              && historicalEntryCount + currentEntryCount >= 3;
-        if (!isCashing && !isTwoDay && reachesThirdEntry)
+        // Only a bowler who was paid place money cashes. Finishing inside the
+        // (entries - comps) / 5 line without being paid no longer costs pins. 2-day
+        // championships store the first place of each group, which is used here the same way.
+        bool isCashing = memberPlacing > 0 && memberMoneyWon > 0;
+        if (isCashing)
         {
-            displayBonus = TournamentCalculations.ValidateBonusPins(displayBonus + 1);
-            awardedThirdEntryBonus = true;
+            int deducted = TournamentCalculations.DeductFromBonusPins(memberPlacing, baseBonus);
+            return new BonusPreviewResult(deducted, true, 0);
         }
 
-        return new BonusPreviewResult(displayBonus, isCashing, awardedThirdEntryBonus);
+        int pinsEarned = PinsEarnedForNonCashingEntries(nonCashingStreak, currentEntryCount);
+        int displayBonus = TournamentCalculations.ValidateBonusPins(baseBonus + pinsEarned);
+        return new BonusPreviewResult(displayBonus, false, pinsEarned);
+    }
+
+    // Every this-many non-cashing entries in a row earns one bonus pin
+    private const int NonCashingEntriesPerPin = 3;
+
+    /// <summary>
+    /// Pins earned when a bowler does not cash: +1 for every 3rd non-cashing entry in a
+    /// row, counted from their last cash (or their first entry). The pin is earned on the
+    /// 3rd entry and used from the next tournament. Several entries in one tournament
+    /// each count, so a bowler two entries into a streak who bowls four more earns 2.
+    /// </summary>
+    /// <param name="nonCashingStreak">Non-cashing entries in a row before this tournament</param>
+    /// <param name="currentEntryCount">The bowler's entries in this tournament</param>
+    public static int PinsEarnedForNonCashingEntries(int nonCashingStreak, int currentEntryCount)
+    {
+        int before = Math.Max(nonCashingStreak, 0);
+        int after = before + Math.Max(currentEntryCount, 0);
+        return after / NonCashingEntriesPerPin - before / NonCashingEntriesPerPin;
+    }
+
+    /// <summary>
+    /// Counts the non-cashing entries in a row, newest first, up to the most recent entry
+    /// that was paid place money.
+    /// </summary>
+    /// <param name="moneyWonNewestFirst">Place money for each earlier entry, newest first</param>
+    public static int CountNonCashingStreak(IEnumerable<decimal?> moneyWonNewestFirst)
+    {
+        int streak = 0;
+        foreach (decimal? moneyWon in moneyWonNewestFirst)
+        {
+            if (moneyWon > 0) break;
+            streak++;
+        }
+        return streak;
     }
 
     public int ResolveDisplayHandicap(int? memberHandicap, int storedHandicap, int adjustedAvg, bool isFinalized)
