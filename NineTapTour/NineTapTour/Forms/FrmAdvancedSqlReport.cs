@@ -19,7 +19,7 @@ public class FrmAdvancedSqlReport : Form
     private const string Warning =
         "Advanced: this screen runs SQL code. Most reports can be made with the Query Playground instead. " +
         "If you can't get the report you want there, ask the CPTC team for help writing the SQL, then paste it below. " +
-        "Only reports that read data can be run here; nothing can be changed.";
+        "Only reports that read data can be run here; data cannot be updated, added or deleted through this screen.";
 
     // Excel can't hold more text than this in one cell
     private const int MaxExcelCellLength = 32767;
