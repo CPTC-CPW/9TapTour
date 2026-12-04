@@ -9,6 +9,7 @@ using NineTapTour.Database;
 using NineTapTour.Core.Entities;
 using NineTapTour.Core.Models;
 using NineTapTour.Core.Repositories;
+using NineTapTour.Services;
 
 namespace NineTapTour.Forms;
 
@@ -69,18 +70,29 @@ public partial class FrmReports : Form
 
     private readonly IMemberRepository memberRepository;
     private readonly IReportsRepository reportsRepository;
+    private readonly IFormFactory formFactory;
 
     /// <summary>
     /// All members, sorted by name, that the member search filters over.
     /// </summary>
     private List<Member> allMembers = [];
 
-    public FrmReports(IMemberRepository memberRepository, IReportsRepository reportsRepository)
+    public FrmReports(IMemberRepository memberRepository, IReportsRepository reportsRepository, IFormFactory formFactory)
     {
         this.memberRepository = memberRepository;
         this.reportsRepository = reportsRepository;
+        this.formFactory = formFactory;
 
         InitializeComponent();
+    }
+
+    /// <summary>
+    /// Opens the Query Playground, where the director builds their own reports without SQL.
+    /// </summary>
+    private void BtnQueryPlayground_Click(object sender, EventArgs e)
+    {
+        using FrmQueryPlayground playground = formFactory.Create<FrmQueryPlayground>();
+        playground.ShowDialog(this);
     }
 
     private void FrmReports_Load(object sender, EventArgs e)

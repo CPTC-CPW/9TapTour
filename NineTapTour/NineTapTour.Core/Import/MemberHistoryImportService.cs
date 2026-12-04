@@ -282,11 +282,14 @@ public class MemberHistoryImportService : IMemberHistoryImportService
                 // Load existing tournaments once for the entire workbook
                 List<Tournament> existingTournaments = tournamentRepository.GetTournamentList(db);
 
-                // PERFORMANCE: Look up member once per file instead of per row
+                // Look up the member once per file instead of per row. Inactive
+                // members are imported too: their history counts toward lifetime
+                // stats, and they may rejoin. GetMember returns a blank Member (Id 0) when
+                // the number is not found.
                 var member = memberRepository.GetMember(playerNumberAsInt, db);
-                if (member == null || member.IsActive != true)
+                if (member == null || member.Id == 0)
                 {
-                    string warning = $"  WARNING: Member #{playerNumberAsInt} not found or inactive. Skipping file.\r\n";
+                    string warning = $"  WARNING: Member #{playerNumberAsInt} not found. Skipping file.\r\n";
                     progress?.Report(warning);
                     warnings.Add(warning);
                     return returnMe;

@@ -649,6 +649,67 @@ namespace NineTapTour.IntegrationTests.Import
         }
 
         [TestMethod]
+        public void ImportFolder_InactiveMember_ImportsHistory()
+        {
+            MemberHistoryImportService service = CreateService();
+            MemberRepository memberRepository = new(TestDatabase.DbFactory);
+
+            int maxMemberId;
+            int maxTournamentId;
+            int maxGameId;
+            int maxParticipantId;
+            using (NineTapDb db = TestDatabase.DbFactory.CreateDbContext())
+            {
+                maxMemberId = db.Members.Max(m => (int?)m.Id) ?? 0;
+                maxTournamentId = db.Tournaments.Max(t => (int?)t.Id) ?? 0;
+                maxGameId = db.Games.Max(g => (int?)g.Id) ?? 0;
+                maxParticipantId = db.Participants.Max(p => (int?)p.Id) ?? 0;
+            }
+
+            string folder = CreateWorkbookFolder("member905.xlsx", 905);
+            try
+            {
+                memberRepository.AddOrUpdateMember(new Member
+                {
+                    Number = 905,
+                    IsActive = false,
+                    FirstName = "Ivy",
+                    LastName = "Importer",
+                    MiddleInitial = "",
+                    Gender = MemberGenders.Female,
+                    Street = "1 Import St",
+                    City = "Testville",
+                    State = "WA",
+                    PostalCode = "98000",
+                    PrimaryPhone = "555-0905",
+                    Average = 150,
+                });
+
+                ImportResult result = service.ImportFolder(folder, new ListProgress());
+
+                Assert.AreEqual(3, result.Added, "an inactive member's history is imported");
+                Assert.AreEqual(0, result.Warnings.Count);
+
+                using (NineTapDb db = TestDatabase.DbFactory.CreateDbContext())
+                {
+                    int memberId = db.Members.Single(m => m.Number == 905).Id;
+                    Assert.AreEqual(3, db.Participants.Count(p => p.Member.Id == memberId));
+                }
+            }
+            finally
+            {
+                using (NineTapDb db = TestDatabase.DbFactory.CreateDbContext())
+                {
+                    db.Participants.Where(p => p.Id > maxParticipantId).ExecuteDelete();
+                    db.Games.Where(g => g.Id > maxGameId).ExecuteDelete();
+                    db.Tournaments.Where(t => t.Id > maxTournamentId).ExecuteDelete();
+                    db.Members.Where(m => m.Id > maxMemberId).ExecuteDelete();
+                }
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        [TestMethod]
         public void ImportFolder_UnknownMember_ReportsWarningAndImportsNothing()
         {
             MemberHistoryImportService service = CreateService();
@@ -666,7 +727,7 @@ namespace NineTapTour.IntegrationTests.Import
 
                 Assert.AreEqual(0, result.Added);
                 Assert.AreEqual(1, result.Warnings.Count);
-                Assert.AreEqual("  WARNING: Member #998 not found or inactive. Skipping file.\r\n", result.Warnings[0]);
+                Assert.AreEqual("  WARNING: Member #998 not found. Skipping file.\r\n", result.Warnings[0]);
                 CollectionAssert.Contains(progress.Messages, result.Warnings[0]);
 
                 using (NineTapDb db = TestDatabase.DbFactory.CreateDbContext())
