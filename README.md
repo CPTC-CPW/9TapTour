@@ -15,11 +15,11 @@ We are using Visual Studio 2026 and SQL Server. This will also work using Visual
 3. Run the member import program to import data (must have sample files from client)
 
 ### Prerequisites
-The current build is being built on Windows machines through Visual Studio 2026 and .NET 10.
+The current build is being built on Windows machines through Visual Studio 2026 and .NET 11.
 
 * [Download Office 365](https://www.microsoft.com/en-us/education/products/office) Free for students (required in import program to transform old Excel format).
 * [Download Visual Studio 2026](https://visualstudio.microsoft.com/downloads/)
-* [.NET 10 SDK](https://dotnet.microsoft.com/download/visual-studio-sdks) - Comes with VS2026
+* [.NET 11 SDK](https://dotnet.microsoft.com/download/visual-studio-sdks) - Comes with VS2026
 
 ## Architecture
 
@@ -27,7 +27,7 @@ The solution is split so that all business logic is headless and reusable (for e
 
 | Project | Role |
 | --- | --- |
-| `NineTapTour.Core` (`net10.0`) | Everything headless: EF Core entities + `NineTapDb` + migrations (`Data/`), repositories (`Repositories/`), business services (`Services/` — finalize math, winners/payouts, score entry, doubles pairing, stats, session state, DB maintenance), Excel import (`Import/`) and export (`Export/`), print content (`Printing/`), pure calculations (`Calculations/`), and the `IMessageService`/`IFileDialogService` UI abstractions (`Abstractions/`). Core never references WinForms — a unit test enforces this. |
+| `NineTapTour.Core` (`net11.0`) | Everything headless: EF Core entities + `NineTapDb` + migrations (`Data/`), repositories (`Repositories/`), business services (`Services/` — finalize math, winners/payouts, score entry, doubles pairing, stats, session state, DB maintenance), Excel import (`Import/`) and export (`Export/`), print content (`Printing/`), pure calculations (`Calculations/`), and the `IMessageService`/`IFileDialogService` UI abstractions (`Abstractions/`). Core never references WinForms — a unit test enforces this. |
 | `NineTapTour` (WinExe) | The WinForms shell. `Program.cs` is the DI composition root (configuration from `appsettings.json`, `ServiceCollection`, migrations run at startup). Forms are resolved from the container (`IFormNavigator` for MDI singletons, `IFormFactory` for dialogs) and receive repositories/services via constructor injection. Code-behind keeps only control wiring, grid read/write, dialogs, and GDI+ drawing. |
 | `MemberImportTest` (WinExe) | Thin shell over the shared Core import services. |
 | `NineTapTourTests` | Unit tests (MSTest): Core services, calculations, characterization golden masters. |
