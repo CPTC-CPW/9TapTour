@@ -26,7 +26,7 @@ public class PlayerHistoryRepository : IPlayerHistoryRepository
         using (var db = dbFactory.CreateDbContext())
         {
             // Query from Games table instead of PlayerHistory
-            var games = db.Games
+            var games = db.Games.AsNoTracking()
                 .Include(g => g.Participant)
                     .ThenInclude(p => p.Member)
                 .Include(g => g.Participant.Tournament)
@@ -53,7 +53,7 @@ public class PlayerHistoryRepository : IPlayerHistoryRepository
     {
         using(var db = dbFactory.CreateDbContext())
         {
-            var games = db.Games
+            var games = db.Games.AsNoTracking()
                 .Include(g => g.Participant)
                     .ThenInclude(p => p.Member)
                 .Include(g => g.Participant.Tournament)
@@ -83,7 +83,7 @@ public class PlayerHistoryRepository : IPlayerHistoryRepository
         const int HOW_MANY = 5;
         using (var db = dbFactory.CreateDbContext())
         {
-            var games = db.Games
+            var games = db.Games.AsNoTracking()
                 .Include(g => g.Participant)
                     .ThenInclude(p => p.Member)
                 .Include(g => g.Participant.Tournament)
@@ -112,7 +112,7 @@ public class PlayerHistoryRepository : IPlayerHistoryRepository
     {
         using var db = dbFactory.CreateDbContext();
 
-        var game = db.Games
+        var game = db.Games.AsNoTracking()
             .Include(g => g.Participant)
                 .ThenInclude(p => p.Member)
             .Include(g => g.Participant.Tournament)
