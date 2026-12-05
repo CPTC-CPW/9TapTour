@@ -8,7 +8,9 @@ using NineTapTour.Forms;
 using NineTapTour.Startup;
 using System;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Velopack;
 
@@ -57,7 +59,15 @@ namespace NineTapTour
                 ValidateScopes = true,
             });
 
-            MigrateDatabase(provider);
+            // Starting LocalDB and checking migrations can take several seconds with nothing on
+            // screen, so it runs behind a small progress window. A failure is rethrown here, with
+            // its original stack trace, so it is still logged and reported as before.
+            Exception migrationFailure = ProgressWindow.Run(DeployedApp.Tour.ProductName, "Opening the database...",
+                () => Task.Run(() => MigrateDatabase(provider)));
+            if (migrationFailure != null)
+            {
+                ExceptionDispatchInfo.Capture(migrationFailure).Throw();
+            }
 
             Application.Run(provider.GetRequiredService<FrmMain>());
         }
