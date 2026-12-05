@@ -25,7 +25,6 @@ namespace NineTapTour.Forms
         private readonly string memName;
         private readonly IPlayerHistoryRepository playerHistoryRepository;
         private readonly IStatsService statsService;
-        readonly List<PlayerHistoryViewModel> ph;
 
 
         public FrmStats(int memberId, string memberName, Member currentMem, IPlayerHistoryRepository playerHistoryRepository, IStatsService statsService)
@@ -38,7 +37,7 @@ namespace NineTapTour.Forms
             this.memNum = currentMem.Number;
             this.memName = memberName;
             this.mem = currentMem;
-            this.dataGridView1.DoubleBuffered(false);
+            this.dataGridView1.DoubleBuffered(true);
             dataGridView1.DataSource = tableview();
             dataGridView1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.BottomCenter;
       
@@ -100,8 +99,6 @@ namespace NineTapTour.Forms
             {
                 col.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
             }
-
-            ph = playerHistoryRepository.GetMemberPlayerHistory(memNum);
         }
 
         /// <summary>

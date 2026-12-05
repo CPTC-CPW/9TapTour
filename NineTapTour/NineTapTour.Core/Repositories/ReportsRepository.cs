@@ -30,7 +30,7 @@ public class ReportsRepository : IReportsRepository
     {
         using var db = dbFactory.CreateDbContext();
 
-        var query = db.Games
+        var query = db.Games.AsNoTracking()
             .Include(g => g.Participant)
                 .ThenInclude(p => p.Member)
             .Include(g => g.Participant.Tournament)

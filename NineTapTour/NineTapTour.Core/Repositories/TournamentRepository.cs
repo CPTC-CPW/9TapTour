@@ -70,7 +70,7 @@ public class TournamentRepository : ITournamentRepository
     {
         using (var db = dbFactory.CreateDbContext())
         {
-            return [.. (from t in db.Tournaments
+            return [.. (from t in db.Tournaments.AsNoTracking()
                     orderby t.Date descending
                     select t)];
         }

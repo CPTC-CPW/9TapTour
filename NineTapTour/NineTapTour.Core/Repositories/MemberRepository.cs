@@ -82,7 +82,7 @@ public class MemberRepository : IMemberRepository
     {
         using (var db = dbFactory.CreateDbContext())
         {
-            return [.. (from m in db.Members
+            return [.. (from m in db.Members.AsNoTracking()
                     orderby  m.Number
                     select m)];
         }
