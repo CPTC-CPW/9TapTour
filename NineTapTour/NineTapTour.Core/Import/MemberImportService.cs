@@ -94,6 +94,10 @@ public class MemberImportService : IMemberImportService
             int rowNum = 3;
             int lastRow = ws.LastRowUsed().RowNumber();
 
+            // Tournaments already in the database, read once for the whole file. Tournaments
+            // this import creates go into tournamentsCache, so they are never looked up here.
+            List<Tournament> tournamentsInDatabase = tournamentRepository.GetTournamentList();
+
             for (int row = rowNum; row <= lastRow; row++)
             {
                 ExcelRow temp = ExcelWorkbookReader.ReadMemberDataRow(ws, row, player);
@@ -105,7 +109,7 @@ public class MemberImportService : IMemberImportService
                 if (!tournamentsCache.ContainsKey(tournamentDate))
                 {
                     // Check if tournament already exists in database
-                    List<Tournament> existingTournaments = tournamentRepository.GetTournamentList()
+                    List<Tournament> existingTournaments = tournamentsInDatabase
                         .Where(t => t.Date.Date == tournamentDate).ToList();
 
                     if (existingTournaments.Count > 0)
