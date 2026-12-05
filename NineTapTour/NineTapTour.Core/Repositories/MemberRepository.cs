@@ -173,6 +173,16 @@ public class MemberRepository : IMemberRepository
     }
 
     /// <summary>
+    /// Returns the lowest Member Number, or null if there are no members
+    /// </summary>
+    public int? GetFirstMemberNumber()
+    {
+        using var db = dbFactory.CreateDbContext();
+        return db.Members
+            .Min(m => (int?)m.Number);
+    }
+
+    /// <summary>
     /// Sets IsActive to false for the members with the given database Ids.
     /// Returns the number of members that were changed.
     /// </summary>
