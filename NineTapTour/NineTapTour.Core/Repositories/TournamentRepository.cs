@@ -124,7 +124,7 @@ public class TournamentRepository : ITournamentRepository
     /// </summary>
     public int GetTotalNumberParticipantsInTournament(Tournament tourn)
     {
-        var db = dbFactory.CreateDbContext();
+        using var db = dbFactory.CreateDbContext();
         return db.Participants
             .Where(p => p.Tournament.Id == tourn.Id)
             .Count();
