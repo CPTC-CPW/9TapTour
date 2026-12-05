@@ -22,7 +22,7 @@ public class GameRepository : IGameRepository
     /// </summary>
     public void AddOrUpdateGame(Game game)
     {
-        var db = dbFactory.CreateDbContext();
+        using var db = dbFactory.CreateDbContext();
         db.Entry(game).State = db.Games.Any(g => g.Id == game.Id) ?
                 EntityState.Modified : EntityState.Added;
 
@@ -46,7 +46,7 @@ public class GameRepository : IGameRepository
     /// <param name="gameID"></param>
     public Game GetGame(int gameID)
     {
-        var db = dbFactory.CreateDbContext();
+        using var db = dbFactory.CreateDbContext();
         return (from g in db.Games
                 where g.Id == gameID
                 select g).SingleOrDefault();

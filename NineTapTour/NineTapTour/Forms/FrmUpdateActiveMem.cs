@@ -62,7 +62,7 @@ public partial class FrmUpdateActiveMem : Form
             return;
         }
 
-        var db = dbFactory.CreateDbContext();
+        using var db = dbFactory.CreateDbContext();
         if (MessageBox.Show("Update the selected Members to inactive?", "", MessageBoxButtons.OKCancel) == DialogResult.OK)
         {
           
