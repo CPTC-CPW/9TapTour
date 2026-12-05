@@ -16,7 +16,7 @@ public class FinalizeCalculationService : IFinalizeCalculationService
     private const int SandbagThreshold = 40;
 
     // Size of the rolling entry window used for the 30-entry average
-    private const int ThirtyEntryWindow = 30;
+    internal const int ThirtyEntryWindow = 30;
 
     public FinalizeRowResult RecalculateRow(FinalizeRowInput input)
     {
