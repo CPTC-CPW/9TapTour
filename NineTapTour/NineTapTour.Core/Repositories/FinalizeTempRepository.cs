@@ -105,16 +105,77 @@ public class FinalizeTempRepository : IFinalizeTempRepository
 
         // Earlier entries by date (newest first), never by prize money. This tournament is
         // left out so re-finalizing it does not count its entries twice.
+        // Only the entries the window can use are read: entries with no counted game are
+        // skipped there without taking a place, so they are left out here and the rest is
+        // cut to the places this tournament's entries leave open.
+        int earlierLimit = Math.Max(FinalizeCalculationService.ThirtyEntryWindow - current.Count, 0);
         List<HistoryGameEntry> earlier = [.. db.Participants
             .Where(p => p.Member.Number == memberNumber && p.Tournament.Id != tournamentId && p.Game.IsFinalized)
+            .Where(p => (p.Game.UseGame1 != false && p.Game.Game1 != null)
+                     || (p.Game.UseGame2 != false && p.Game.Game2 != null)
+                     || (p.Game.UseGame3 != false && p.Game.Game3 != null)
+                     || (p.Game.UseGame4 != false && p.Game.Game4 != null))
             .OrderByDescending(p => p.Tournament.Date)
             .ThenByDescending(p => p.Game.Id)
+            .Take(earlierLimit)
             .Select(p => new HistoryGameEntry(p.Game.Game1, p.Game.Game2, p.Game.Game3, p.Game.Game4,
                 p.Game.UseGame1, p.Game.UseGame2, p.Game.UseGame3, p.Game.UseGame4))];
 
         (int currentScratch, int currentGames) = FinalizeCalculationService.SumThirtyEntryHistory(current, 0);
         (int earlierScratch, int earlierGames) = FinalizeCalculationService.SumThirtyEntryHistory(earlier, current.Count);
         return FinalizeCalculationService.ThirtyEntryAverage(earlierScratch, earlierGames, currentScratch, currentGames);
+    }
+
+    /// <summary>
+    /// <see cref="Get30GameAverage(int, int)"/> for many members at once, in two queries
+    /// instead of two per member. Same rules and same results.
+    /// </summary>
+    /// <param name="memberNumbers">The member numbers NOT ids</param>
+    /// <param name="tournamentId">The id of the tournament being finalized</param>
+    /// <returns>Each requested member number with its average</returns>
+    public Dictionary<int, double> Get30GameAverages(IEnumerable<int> memberNumbers, int tournamentId)
+    {
+        List<int> numbers = [.. memberNumbers.Distinct()];
+        using var db = dbFactory.CreateDbContext();
+
+        ILookup<int, HistoryGameEntry> currentByMember = db.Participants
+            .Where(p => numbers.Contains(p.Member.Number) && p.Tournament.Id == tournamentId)
+            .Select(p => new
+            {
+                p.Member.Number,
+                Entry = new HistoryGameEntry(p.Game.Game1, p.Game.Game2, p.Game.Game3, p.Game.Game4,
+                    p.Game.UseGame1, p.Game.UseGame2, p.Game.UseGame3, p.Game.UseGame4)
+            })
+            .ToList()
+            .ToLookup(x => x.Number, x => x.Entry);
+
+        // Same filter and order as the single-member query; the lookup keeps that order per member.
+        ILookup<int, HistoryGameEntry> earlierByMember = db.Participants
+            .Where(p => numbers.Contains(p.Member.Number) && p.Tournament.Id != tournamentId && p.Game.IsFinalized)
+            .Where(p => (p.Game.UseGame1 != false && p.Game.Game1 != null)
+                     || (p.Game.UseGame2 != false && p.Game.Game2 != null)
+                     || (p.Game.UseGame3 != false && p.Game.Game3 != null)
+                     || (p.Game.UseGame4 != false && p.Game.Game4 != null))
+            .OrderByDescending(p => p.Tournament.Date)
+            .ThenByDescending(p => p.Game.Id)
+            .Select(p => new
+            {
+                p.Member.Number,
+                Entry = new HistoryGameEntry(p.Game.Game1, p.Game.Game2, p.Game.Game3, p.Game.Game4,
+                    p.Game.UseGame1, p.Game.UseGame2, p.Game.UseGame3, p.Game.UseGame4)
+            })
+            .ToList()
+            .ToLookup(x => x.Number, x => x.Entry);
+
+        Dictionary<int, double> averages = [];
+        foreach (int number in numbers)
+        {
+            List<HistoryGameEntry> current = [.. currentByMember[number]];
+            (int currentScratch, int currentGames) = FinalizeCalculationService.SumThirtyEntryHistory(current, 0);
+            (int earlierScratch, int earlierGames) = FinalizeCalculationService.SumThirtyEntryHistory(earlierByMember[number], current.Count);
+            averages[number] = FinalizeCalculationService.ThirtyEntryAverage(earlierScratch, earlierGames, currentScratch, currentGames);
+        }
+        return averages;
     }
 
     /// <summary>

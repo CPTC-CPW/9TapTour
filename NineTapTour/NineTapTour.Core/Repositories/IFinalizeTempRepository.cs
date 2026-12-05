@@ -14,6 +14,7 @@ public interface IFinalizeTempRepository
     double Get30GameAverage(Member mem);
     int LeagueAverageHelper(bool? g1, bool? g2, bool? g3, bool? g4);
     double Get30GameAverage(int memberNumber, int tournamentId);
+    Dictionary<int, double> Get30GameAverages(IEnumerable<int> memberNumbers, int tournamentId);
     void AddFinalizeTemp(GameViewModel temp);
     Participant GetParticipantByGameId(int gameID);
     void DeleteParticipant(Participant p);
