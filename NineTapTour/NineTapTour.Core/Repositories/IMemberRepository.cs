@@ -20,5 +20,6 @@ public interface IMemberRepository
     int GetMemberIdByNumber(int memberNumber);
     int GetMemberNumberbyID(int memberID);
     int GetLastMemberNumber();
+    int? GetFirstMemberNumber();
     int SetInactive(IEnumerable<int> memberIds);
 }

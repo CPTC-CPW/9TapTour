@@ -16,7 +16,6 @@ public partial class FrmUpdateActiveMem : Form
     private readonly IDbContextFactory<NineTapDb> dbFactory;
 
     DateTime targetDate;
-    readonly List<Member> InActiveList;
     readonly List<Member> AllMembers;
     public FrmUpdateActiveMem(IMemberRepository memberRepository, IDbContextFactory<NineTapDb> dbFactory)
     {
@@ -26,7 +25,6 @@ public partial class FrmUpdateActiveMem : Form
         InitializeComponent();
         dateTimePicker1.Value = DateTime.Today.AddDays(-180);
         targetDate = dateTimePicker1.Value;
-        InActiveList = memberRepository.GetMemberList();
         AllMembers = memberRepository.GetMemberList();
         UpdateList();
     }
@@ -42,13 +40,22 @@ public partial class FrmUpdateActiveMem : Form
 
         InactiveListCheckBox.Sorted = false;
 
-        foreach (var mem in AllMembers)
-        {            
-            // add members to the list
-            if (mem.IsActive && (mem.LastBowled <= targetDate || mem.LastBowled.ToString() == ""))
+        // Redraw once after all members are added instead of after each one
+        InactiveListCheckBox.BeginUpdate();
+        try
+        {
+            foreach (var mem in AllMembers)
             {
-                InactiveListCheckBox.Items.Add(mem);
+                // add members to the list
+                if (mem.IsActive && (mem.LastBowled <= targetDate || mem.LastBowled.ToString() == ""))
+                {
+                    InactiveListCheckBox.Items.Add(mem);
+                }
             }
+        }
+        finally
+        {
+            InactiveListCheckBox.EndUpdate();
         }
     }
 
