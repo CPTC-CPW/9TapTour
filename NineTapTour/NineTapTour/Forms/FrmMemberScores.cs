@@ -517,9 +517,6 @@ public partial class FrmMemberScores : Form
             //gets the current tournament from the database
             Tournament currTourney = tournamentRepository.GetTourneyByID(Convert.ToInt32(cbxTourneyDropDown.SelectedValue));
 
-            //get all the current members participating in the current tournament
-            session.Participants = tournamentRepository.GetTournamentMemberList(currTourney);
-
             int squad = GetCurrentSquadNumber();
 
             if ((!ValidationHelper.IsNumeric(txtScratchScore1.Text.Trim()) && !String.IsNullOrWhiteSpace(txtScratchScore1.Text))
@@ -1184,13 +1181,16 @@ public partial class FrmMemberScores : Form
         txtHandicapTotal.Clear();
     }
     //Calls refresh method on radiobutton change
+    // Switching between the two raises CheckedChanged on both, so refresh once, for the one turned on
     private void RdoScratchScore_CheckedChanged(object sender, EventArgs e)
     {
+        if (!rdoScratchScore.Checked) return;
         Refresh();
     }
 
     private void RdoHandicapScore_CheckedChanged(object sender, EventArgs e)
     {
+        if (!rdoHandicapScore.Checked) return;
         Refresh();
     }
 
@@ -1334,11 +1334,26 @@ public partial class FrmMemberScores : Form
     /// </summary>
     private void UpdateRecordNumberAndRetrieveParticpant()
     {
-        Tournament currSelectedTournament = tournamentRepository.GetTourneyByID(Convert.ToInt32(cbxTourneyDropDown.SelectedValue));
-        List<Participant> allParticipantsInCurrTourney = tournamentRepository.GetTournamentMemberList(currSelectedTournament);
-        UpdateRecordNumber(allParticipantsInCurrTourney);
-        FillMember();
+        // FillMember moves focus to the first score box, which raises txtMemberNum.Leave
+        // while this lookup is still running. That nested call would only repeat the same
+        // lookup, so it is skipped.
+        if (_isLookingUpMember) return;
+        _isLookingUpMember = true;
+        try
+        {
+            Tournament currSelectedTournament = tournamentRepository.GetTourneyByID(Convert.ToInt32(cbxTourneyDropDown.SelectedValue));
+            List<Participant> allParticipantsInCurrTourney = tournamentRepository.GetTournamentMemberList(currSelectedTournament);
+            UpdateRecordNumber(allParticipantsInCurrTourney);
+            FillMember();
+        }
+        finally
+        {
+            _isLookingUpMember = false;
+        }
     }
+
+    // True while a member lookup runs, so the Leave it causes does not repeat it
+    private bool _isLookingUpMember;
 
     /// <summary>
     /// Populates Tournament dropdown list to most recently modified tournament;
@@ -1775,13 +1790,17 @@ public partial class FrmMemberScores : Form
         }
     }
 
+    // Switching between Game SC and High Series raises CheckedChanged on both, so refresh once.
+    // rdoGameHC has no handler, so turning it on still refreshes from the one turned off.
     private void CheckBoxGameSC_CheckedChanged(object sender, EventArgs e)
     {
+        if (!rdoGameSC.Checked && rdoHighSeries.Checked) return;
         Refresh();
     }
 
     private void CheckBoxHighSeries_CheckedChanged(object sender, EventArgs e)
     {
+        if (!rdoHighSeries.Checked && rdoGameSC.Checked) return;
         Refresh();
     }
 
