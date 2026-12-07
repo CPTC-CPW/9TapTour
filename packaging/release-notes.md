@@ -1,6 +1,6 @@
 ## Installing
 
-9-Tap Tour and 9-Tap Member Import keep themselves up to date. You only download them once, and PCs that had the ClickOnce version move over on their own the next time the app opens.
+9-Tap Tour and 9-Tap Member Import keep themselves up to date. You only download them once.
 
 To install on a new PC, download the Setup file from **Assets** below and double-click it:
 

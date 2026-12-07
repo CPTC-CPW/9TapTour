@@ -31,12 +31,6 @@ namespace NineTapTour
 
             SetUpGlobalExceptionHandling();
 
-            if (ClickOnceMigration.MoveToVelopack(DeployedApp.Tour))
-            {
-                return;
-            }
-            ClickOnceMigration.RemoveClickOnceCopy(DeployedApp.Tour, args);
-
             IConfiguration configuration = new ConfigurationBuilder()
                 .SetBasePath(AppContext.BaseDirectory)
                 .AddJsonFile("appsettings.json", optional: false)
