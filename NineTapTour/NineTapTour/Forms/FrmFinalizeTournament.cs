@@ -46,6 +46,9 @@ public partial class FrmFinalizeTournament : Form
 
     private List<WinnerListMemberViewModel> _currentTournamentBowlers;
     private int _displayedDetailMemberNumber = -1;
+
+    // Each member's finalized history for the detail grid, by member number (see LoadDetailGrid)
+    private readonly Dictionary<int, List<PlayerHistoryViewModel>> _historyByMember = [];
     private readonly HashSet<int> _invalidRowIndices = [];
 
     private static readonly string[] GameScoreColumns = ["colGame1", "colGame2", "colGame3", "colGame4"];
@@ -1387,6 +1390,7 @@ public partial class FrmFinalizeTournament : Form
         game.Notes = row.Cells["colNotes"].Value as string;
 
         gameRepository.AddOrUpdateGame(game);
+        ForgetHistoryIfFinalized(game);
     }
 
     /// <summary>
@@ -1506,6 +1510,7 @@ public partial class FrmFinalizeTournament : Form
             dblGame.UseGame1 = row.Cells["colGame1Check"].Value as bool? ?? false;
             dblGame.UseGame2 = row.Cells["colGame2Check"].Value as bool? ?? false;
             gameRepository.AddOrUpdateGame(dblGame);
+            ForgetHistoryIfFinalized(dblGame);
             return;
         }
 
@@ -1520,6 +1525,16 @@ public partial class FrmFinalizeTournament : Form
         game.UseGame4 = row.Cells["colGame4Check"].Value as bool? ?? false;
 
         gameRepository.AddOrUpdateGame(game);
+        ForgetHistoryIfFinalized(game);
+    }
+
+    /// <summary>
+    /// A finalized game is part of its member's history, so after saving one the
+    /// cached histories are dropped and the detail grid reads them again.
+    /// </summary>
+    private void ForgetHistoryIfFinalized(Game game)
+    {
+        if (game.IsFinalized) _historyByMember.Clear();
     }
 
     /// <summary>
@@ -1593,6 +1608,25 @@ public partial class FrmFinalizeTournament : Form
         // Track which members we've already updated so we do it once per member
         var updatedMembers = new HashSet<int>();
 
+        // Nothing is saved until the end, so each member's 30-entry average is the same for
+        // every row: work them all out in one batch, and load every game in one query so
+        // Find below reads them from memory instead of one round trip per row.
+        var memberNumbersInGrid = new HashSet<int>();
+        var gameIdsInGrid = new List<int>();
+        foreach (DataGridViewRow gridRow in dgvTournament.Rows)
+        {
+            if (gridRow.Cells["colMemberNumber"].Value is int number) memberNumbersInGrid.Add(number);
+            if (gridRow.Tag is DoubleMemberRowTag tag) gameIdsInGrid.Add(tag.MyGameId);
+            else if (gridRow.Tag is int id) gameIdsInGrid.Add(id);
+        }
+        Dictionary<int, double> avg30ByMember =
+            finalizeTempRepository.Get30GameAverages(memberNumbersInGrid, selectedTournament.Id);
+        double Get30GameAverage(int memberNum) =>
+            avg30ByMember.TryGetValue(memberNum, out double avg)
+                ? avg
+                : finalizeTempRepository.Get30GameAverage(memberNum, selectedTournament.Id);
+        db.Games.Where(g => gameIdsInGrid.Contains(g.Id)).Load();
+
         for (int i = 0; i < dgvTournament.Rows.Count; i++)
         {
             var row = dgvTournament.Rows[i];
@@ -1621,7 +1655,7 @@ public partial class FrmFinalizeTournament : Form
                 dblGame.Handicap = dblHdcp;
 
                 int dblMemberNum = row.Cells["colMemberNumber"].Value is int dblMn ? dblMn : 0;
-                dblGame.LeagueAverage = finalizeTempRepository.Get30GameAverage(dblMemberNum, selectedTournament.Id);
+                dblGame.LeagueAverage = Get30GameAverage(dblMemberNum);
                 // Game.Bonus keeps the carry-in value this entry was scored with;
                 // New Bonus (the half-rate result for doubles) goes to the member below.
                 int dblBaseBonus = ParseCellInt(row.Cells["colBonus"].Value) ?? 0;
@@ -1675,7 +1709,7 @@ public partial class FrmFinalizeTournament : Form
             int baseBonus = ParseCellInt(row.Cells["colBonus"].Value) ?? 0;
             int newBonus  = ParseCellInt(row.Cells["colNewBonus"].Value) ?? baseBonus;
             game.Bonus = baseBonus;
-            double leagueAvg = finalizeTempRepository.Get30GameAverage(memberNumber, selectedTournament.Id);
+            double leagueAvg = Get30GameAverage(memberNumber);
             game.LeagueAverage = leagueAvg;
             // Update the Member record once per member
             if (updatedMembers.Add(memberNumber))
@@ -1710,6 +1744,7 @@ public partial class FrmFinalizeTournament : Form
 
         // These entries are now part of each member's finalized history, so reload the
         // detail grid to show them there instead of as live preview rows.
+        _historyByMember.Clear();
         _displayedDetailMemberNumber = -1;
         DgvTournament_SelectionChanged(dgvTournament, EventArgs.Empty);
 
@@ -1763,6 +1798,7 @@ public partial class FrmFinalizeTournament : Form
         }
 
         db.SaveChanges();
+        _historyByMember.Clear();
 
         _invalidRowIndices.Clear();
         LoadTournamentGrid();
@@ -1820,8 +1856,14 @@ public partial class FrmFinalizeTournament : Form
     {
         const int thirtyGameWindow = 30;
 
-        List<PlayerHistoryViewModel> history =
-            playerHistoryRepository.GetMemberPlayerHistory(memberNumber);
+        // Each member's full finalized history is read once and kept while the form is open.
+        // It only changes when this form saves a finalized game, undoes changes or finalizes,
+        // and each of those clears the cache. This method only reads the list.
+        if (!_historyByMember.TryGetValue(memberNumber, out List<PlayerHistoryViewModel> history))
+        {
+            history = playerHistoryRepository.GetMemberPlayerHistory(memberNumber);
+            _historyByMember[memberNumber] = history;
+        }
 
         dgvDetail.Rows.Clear();
 
