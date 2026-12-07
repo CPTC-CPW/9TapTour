@@ -172,9 +172,10 @@ public partial class FrmTournamentResults : Form
                     g.SidePot = Convert.ToDecimal(_dt2Day.Rows[i][PROGRESSIVEPOT_COLUMN_NAME]);
                 else
                     g.Notes = $"Progressive Pot was entered as: {Convert.ToString(_dt2Day.Rows[i][PROGRESSIVEPOT_COLUMN_NAME])}";
-
-                db.SaveChanges();
             }
+
+            // One save for every row, so the results are saved all together or not at all
+            db.SaveChanges();
             return;
         }
 
@@ -217,8 +218,10 @@ public partial class FrmTournamentResults : Form
 
             // Phase 4: Removed g.gameRegionID assignment - stored in Participant entity
             // db.Entry is not needed — Find already tracks the entity in the form-level context.
-            db.SaveChanges();
         }
+
+        // One save for every row, so the results are saved all together or not at all
+        db.SaveChanges();
     }
     #endregion
 
@@ -828,7 +831,8 @@ public partial class FrmTournamentResults : Form
                 if (gameIdCell == null || gameIdCell == DBNull.Value) continue;
                 if (!int.TryParse(gameIdCell.ToString(), out int gameId) || gameId <= 0) continue;
 
-                Game g = gameRepository.GetGame(gameId);
+                // Read through the form's own context so the save below writes these changes
+                Game g = db.Games.Find(gameId);
                 if (g == null) continue;
 
                 if (dgvTournamentResults.Rows[i].DataBoundItem is not DataRowView dataRowView) continue;
@@ -846,9 +850,10 @@ public partial class FrmTournamentResults : Form
                     g.SidePot = Convert.ToDecimal(dgvTournamentResults[PROGRESSIVEPOT_COLUMN_NAME, i].Value);
                 else
                     g.Notes = $"Progressive Pot was entered as: {Convert.ToString(dgvTournamentResults[PROGRESSIVEPOT_COLUMN_NAME, i].Value)}";
-
-                db.SaveChanges();
             }
+
+            // One save for every row
+            db.SaveChanges();
         }
 
         // Saves participants' place standing and earnings won to the database.
@@ -860,7 +865,8 @@ public partial class FrmTournamentResults : Form
             {
                 int gameId = Convert.ToInt32(dgvTournamentResults[GAME_ID_COLUMN_NAME, currentIndex].Value.ToString());
                 if (!exportSavedGameIds.Add(gameId)) continue;
-                Game g = gameRepository.GetGame(gameId);
+                // Read through the form's own context so the save below writes these changes
+                Game g = db.Games.Find(gameId);
 
                 g.PlaceStanding = WinnersService.ParsePlaceStanding(dgvTournamentResults[PLACE_STANDING_COLUMN_NAME, currentIndex].Value);
                 g.PlaceStandingLabel = null;
@@ -877,8 +883,10 @@ public partial class FrmTournamentResults : Form
                 }
                 
                 // Phase 4: Removed g.gameRegionID assignment - stored in Participant entity
-                db.SaveChanges();
             }
+
+            // One save for every row
+            db.SaveChanges();
         } // end if (!tourny.IsTwoDay)
 
         // Select the source table: 2-day grid (sorted by Place), doubles Team View, or the standard winners table.

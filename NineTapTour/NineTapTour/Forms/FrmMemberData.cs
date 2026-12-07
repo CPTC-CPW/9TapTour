@@ -647,8 +647,8 @@ public partial class FrmMemberData : Form
     {
         //cursor begins when arrow is clicked
         Cursor.Current = Cursors.WaitCursor;
-        List<Member> m = memberRepository.GetMemberList();
-        if (m.Count == 0 || currentMem.Number <= m[0].Number)
+        int? firstMemberNumber = memberRepository.GetFirstMemberNumber();
+        if (firstMemberNumber == null || currentMem.Number <= firstMemberNumber)
         {
             //turns loading cursor off.
             Cursor.Current = Cursors.Default;
@@ -744,7 +744,13 @@ public partial class FrmMemberData : Form
     {
         try
         {
-            txtMemberNumber.Text = memberRepository.GetMemberList()[0].Number.ToString();
+            int? firstMemberNumber = memberRepository.GetFirstMemberNumber();
+            if (firstMemberNumber == null)
+            {
+                MessageBox.Show("There are no Members yet");
+                return;
+            }
+            txtMemberNumber.Text = firstMemberNumber.ToString();
             UpdateMemberInfo();
         }
         catch

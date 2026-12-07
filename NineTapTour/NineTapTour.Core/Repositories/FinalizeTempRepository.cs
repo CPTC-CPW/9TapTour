@@ -224,7 +224,7 @@ public class FinalizeTempRepository : IFinalizeTempRepository
     /// </summary>
     public Participant GetParticipantByGameId (int gameID)
     {
-        var db = dbFactory.CreateDbContext();
+        using var db = dbFactory.CreateDbContext();
         return (from par in db.Participants
                where par.Game.Id == gameID
                // No tracking prevents EF from monitoring changes. This means

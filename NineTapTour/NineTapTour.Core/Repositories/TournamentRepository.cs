@@ -70,7 +70,7 @@ public class TournamentRepository : ITournamentRepository
     {
         using (var db = dbFactory.CreateDbContext())
         {
-            return [.. (from t in db.Tournaments
+            return [.. (from t in db.Tournaments.AsNoTracking()
                     orderby t.Date descending
                     select t)];
         }
@@ -124,7 +124,7 @@ public class TournamentRepository : ITournamentRepository
     /// </summary>
     public int GetTotalNumberParticipantsInTournament(Tournament tourn)
     {
-        var db = dbFactory.CreateDbContext();
+        using var db = dbFactory.CreateDbContext();
         return db.Participants
             .Where(p => p.Tournament.Id == tourn.Id)
             .Count();

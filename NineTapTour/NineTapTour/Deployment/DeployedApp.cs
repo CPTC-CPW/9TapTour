@@ -1,12 +1,11 @@
 using System;
-using System.IO;
 using System.Windows.Forms;
 
 namespace NineTapTour.Deployment;
 
 /// <summary>
-/// One of the client's apps as Velopack installs it from the GitHub releases, and as ClickOnce
-/// installed it before that. The names must match packaging/package.sh.
+/// One of the client's apps as Velopack installs it from the GitHub releases. The names must match
+/// packaging/package.sh.
 /// </summary>
 public sealed class DeployedApp
 {
@@ -33,21 +32,10 @@ public sealed class DeployedApp
     /// </summary>
     public string ProductName { get; }
 
-    public string SetupFileName => PackId + "-Setup.exe";
-
     /// <summary>
     /// The running app's version, such as 3.3.0, without the commit the SDK adds after a "+".
     /// </summary>
     public static string CurrentVersion => Application.ProductVersion.Split('+')[0];
-
-    /// <summary>
-    /// Where Velopack installs the app for the current Windows user. Its shortcuts open this .exe,
-    /// and updates replace the "current" folder's contents.
-    /// </summary>
-    public string InstalledFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), PackId, "current");
-
-    public string InstalledExePath => Path.Combine(InstalledFolder, PackId + ".exe");
 
     /// <summary>
     /// The folder or URL holding the packaged releases. NINETAP_UPDATE_SOURCE, a folder or URL,

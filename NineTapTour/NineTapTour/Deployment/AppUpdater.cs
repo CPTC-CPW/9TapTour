@@ -17,7 +17,7 @@ public sealed class AppUpdater
 
     /// <summary>
     /// Downloads the newest release if it's newer than this one and returns its version. Returns null when
-    /// the app is up to date, wasn't installed by Velopack (ClickOnce or a debug build), or the check
+    /// the app is up to date, wasn't installed by Velopack (a debug build), or the check
     /// failed (offline). A downloaded update installs the next time the app opens.
     /// </summary>
     public async Task<string> DownloadUpdateAsync()

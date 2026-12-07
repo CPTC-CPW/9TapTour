@@ -82,7 +82,7 @@ public class MemberRepository : IMemberRepository
     {
         using (var db = dbFactory.CreateDbContext())
         {
-            return [.. (from m in db.Members
+            return [.. (from m in db.Members.AsNoTracking()
                     orderby  m.Number
                     select m)];
         }
@@ -170,6 +170,16 @@ public class MemberRepository : IMemberRepository
         using var db = dbFactory.CreateDbContext();
         return db.Members
             .Max(m => (int?)m.Number) ?? 0;
+    }
+
+    /// <summary>
+    /// Returns the lowest Member Number, or null if there are no members
+    /// </summary>
+    public int? GetFirstMemberNumber()
+    {
+        using var db = dbFactory.CreateDbContext();
+        return db.Members
+            .Min(m => (int?)m.Number);
     }
 
     /// <summary>

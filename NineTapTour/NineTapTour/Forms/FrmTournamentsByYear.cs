@@ -61,7 +61,7 @@ public partial class FrmTournamentsByYear : Form
     /// <param name="selectedYear">Year selected</param>
     public void PopulateTournamentsByYear(int selectedYear)
     {
-        NineTapDb db = dbFactory.CreateDbContext();
+        using NineTapDb db = dbFactory.CreateDbContext();
         // Phase 6: Use Tournament.TourneyRegion.NineTapRegionID for proper FK relationship
         var tournaments = (from t in db.Tournaments
                            orderby t.Date descending
