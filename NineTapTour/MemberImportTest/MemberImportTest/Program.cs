@@ -26,12 +26,6 @@ namespace MemberImportTest
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            if (ClickOnceMigration.MoveToVelopack(DeployedApp.MemberImport))
-            {
-                return;
-            }
-            ClickOnceMigration.RemoveClickOnceCopy(DeployedApp.MemberImport, args);
-
             // The appsettings.json is copied from the main NineTapTour project
             // through the project reference; fall back to the default connection
             // string when it is not present.
