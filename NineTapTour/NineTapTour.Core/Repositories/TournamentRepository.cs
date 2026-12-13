@@ -333,6 +333,7 @@ public class TournamentRepository : ITournamentRepository
                         Handicap = g.Handicap,
                         Bonus = g.Bonus,
                         MemberBonus = m.Bonus,
+                        NewBonusOverride = g.NewBonusOverride,
                         MemberHandicap = m.Handicap,
                         MoneyWon = g.MoneyWon,
                         SidePot = g.SidePot,

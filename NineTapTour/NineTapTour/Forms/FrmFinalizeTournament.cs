@@ -73,6 +73,13 @@ public partial class FrmFinalizeTournament : Form
         int Placing, int NonCashingStreak, int CurrentEntries, int SidePot, bool IsDoubles);
     private readonly Dictionary<int, BonusContext> _bonusContextByGameId = [];
 
+    // New Bonus values the director typed over the calculated preview, by member number.
+    // Saved to Game.NewBonusOverride on each of the member's entries and loaded back with
+    // the grid. Kept until the director clears the cell, so recalculating a row (a game
+    // checkbox, an Earnings edit) does not wipe out the correction.
+    private readonly Dictionary<int, int> _newBonusOverrideByMember = [];
+    private static readonly Color NewBonusOverrideColor = Color.Khaki;
+
     // True when the tournament was already finalized before the form opened, or once
     // FinalizeAllGames completes successfully this session.
     private bool _isFinalized = false;
@@ -89,7 +96,7 @@ public partial class FrmFinalizeTournament : Form
         int? Game1, int? Game2, int? Game3, int? Game4,
         bool? UseGame1, bool? UseGame2, bool? UseGame3, bool? UseGame4,
         int AdjustedAvg, bool KeepAdjustedAvg,
-        int? Handicap, int? Bonus, decimal? MoneyWon, string Notes);
+        int? Handicap, int? Bonus, int? NewBonusOverride, decimal? MoneyWon, string Notes);
     private readonly Dictionary<int, GameSnapshot> _gameSnapshot = [];
 
     /// <summary>
@@ -152,7 +159,7 @@ public partial class FrmFinalizeTournament : Form
                 g.Game1, g.Game2, g.Game3, g.Game4,
                 g.UseGame1, g.UseGame2, g.UseGame3, g.UseGame4,
                 g.AdjustedAvg, g.KeepAdjustedAvg,
-                g.Handicap, g.Bonus, g.MoneyWon, g.Notes);
+                g.Handicap, g.Bonus, g.NewBonusOverride, g.MoneyWon, g.Notes);
     }
 
     private void FrmFinalizeTournament_FormClosing(object sender, FormClosingEventArgs e)
@@ -237,6 +244,7 @@ public partial class FrmFinalizeTournament : Form
         dgvTournament.DoubleBuffered(true);
         dgvTournament.CurrentCellDirtyStateChanged += DgvTournament_CurrentCellDirtyStateChanged;
         dgvTournament.CellValueChanged             += DgvTournament_CellValueChanged;
+        dgvTournament.CellValidating               += DgvTournament_CellValidating;
         dgvTournament.CellEndEdit                  += DgvTournament_CellEndEdit;
         dgvTournament.RowPostPaint                 += DgvTournament_RowPostPaint;
         splitMain.Panel1.Controls.Add(dgvTournament);
@@ -362,7 +370,7 @@ public partial class FrmFinalizeTournament : Form
             new DataGridViewTextBoxColumn  { Name = "colHdcp",         HeaderText = "HDCP",            Width = 45,  ReadOnly = true },
             new DataGridViewTextBoxColumn  { Name = "colNewHdcp",      HeaderText = "New\nHDCP",       Width = 50,  ReadOnly = true },
             new DataGridViewTextBoxColumn  { Name = "colBonus",        HeaderText = "Bonus",           Width = 45  },
-            new DataGridViewTextBoxColumn  { Name = "colNewBonus",     HeaderText = "New\nBonus",      Width = 50,  ReadOnly = true },
+            new DataGridViewTextBoxColumn  { Name = "colNewBonus",     HeaderText = "New\nBonus",      Width = 50  },
             new DataGridViewTextBoxColumn  { Name = "colEarnings",     HeaderText = "Earnings",        Width = 60  },
             new DataGridViewTextBoxColumn  { Name = "colNotes",        HeaderText = "Notes",           AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill }
         );
@@ -395,7 +403,13 @@ public partial class FrmFinalizeTournament : Form
         _cashingGameIds.Clear();
         _placedGameIds.Clear();
         _bonusContextByGameId.Clear();
+        _newBonusOverrideByMember.Clear();
         _currentTournamentBowlers = tournamentRepository.GetWinnerListMemberData(selectedTournament.Id);
+
+        // Restore New Bonus values the director typed in an earlier session
+        foreach (WinnerListMemberViewModel b in _currentTournamentBowlers)
+            if (b.NewBonusOverride.HasValue)
+                _newBonusOverrideByMember.TryAdd(b.MemberNumber, b.NewBonusOverride.Value);
 
         // Doubles tournaments: delegate to the doubles grid builder
         if (selectedTournament.Doubles)
@@ -948,9 +962,10 @@ public partial class FrmFinalizeTournament : Form
     }
 
     /// <summary>
-    /// Updates the read-only New Bonus cell: the bonus pins the member will carry out of
-    /// this tournament, derived from the row's carry-in Bonus cell, the member's place,
-    /// and the place money showing in the Earnings cells.
+    /// Updates the New Bonus cell: the bonus pins the member will carry out of this
+    /// tournament, derived from the row's carry-in Bonus cell, the member's place, and the
+    /// place money showing in the Earnings cells. A value the director typed over the
+    /// calculation (see <see cref="_newBonusOverrideByMember"/>) is shown instead.
     /// </summary>
     private void UpdateNewBonusPreview(int rowIndex)
     {
@@ -980,7 +995,15 @@ public partial class FrmFinalizeTournament : Form
             newBonus  = preview.DisplayBonus;
         }
 
+        bool isOverridden = false;
+        if (row.Cells["colMemberNumber"].Value is int memberNumber
+            && _newBonusOverrideByMember.TryGetValue(memberNumber, out int overrideBonus))
+        {
+            newBonus     = overrideBonus;
+            isOverridden = true;
+        }
         row.Cells["colNewBonus"].Value = newBonus;
+        row.Cells["colNewBonus"].Style.BackColor = isOverridden ? NewBonusOverrideColor : Color.Empty;
 
         if (isCashing) _cashingGameIds.Add(gameId);
         else           _cashingGameIds.Remove(gameId);
@@ -1238,6 +1261,46 @@ public partial class FrmFinalizeTournament : Form
     }
 
     /// <summary>
+    /// Keeps a typed New Bonus within the bonus rules: a whole number from 0 to 5, or blank
+    /// to go back to the calculated value. Anything else keeps the cell in edit mode with
+    /// the reason shown on the row (Esc restores the previous value).
+    /// </summary>
+    private void DgvTournament_CellValidating(object sender, DataGridViewCellValidatingEventArgs e)
+    {
+        if (e.RowIndex < 0 || dgvTournament.Columns[e.ColumnIndex].Name != "colNewBonus") return;
+
+        string text = e.FormattedValue?.ToString()?.Trim() ?? string.Empty;
+        bool isValid = text.Length == 0
+            || (int.TryParse(text, out int typed) && CalcService.ValidateBonusPins(typed) == typed);
+
+        dgvTournament.Rows[e.RowIndex].ErrorText = isValid
+            ? string.Empty
+            : "New Bonus must be a whole number from 0 to 5. Leave it blank to use the calculated value.";
+        e.Cancel = !isValid;
+    }
+
+    /// <summary>
+    /// Records a New Bonus the director typed (or cleared) for the row's member and shows
+    /// it on every one of their entries, since the member carries out a single bonus.
+    /// </summary>
+    private void ApplyNewBonusEdit(int rowIndex)
+    {
+        var row = dgvTournament.Rows[rowIndex];
+        if (row.Cells["colMemberNumber"].Value is not int memberNumber) return;
+
+        int? typed = ParseCellInt(row.Cells["colNewBonus"].Value);
+        if (typed.HasValue) _newBonusOverrideByMember[memberNumber] = typed.Value;
+        else                _newBonusOverrideByMember.Remove(memberNumber);
+
+        foreach (DataGridViewRow r in dgvTournament.Rows)
+        {
+            if (!Equals(r.Cells["colMemberNumber"].Value, memberNumber)) continue;
+            UpdateNewBonusPreview(r.Index);
+            PersistRowToDatabase(r.Index);
+        }
+    }
+
+    /// <summary>
     /// Fires when a cell finishes editing (loses focus). Used for text columns
     /// like ADJ AVG, Bonus, game scores, and notes so we don't trigger per-keystroke.
     /// </summary>
@@ -1298,6 +1361,10 @@ public partial class FrmFinalizeTournament : Form
 
             RecalculateTournamentRow(e.RowIndex);
         }
+
+        // A director's correction to the calculated New Bonus
+        if (colName == "colNewBonus")
+            ApplyNewBonusEdit(e.RowIndex);
 
         // Earnings decide whether the member cashed, which drives the New Bonus preview
         // for every one of their entries.
@@ -1377,6 +1444,12 @@ public partial class FrmFinalizeTournament : Form
         // across reopens. The post-tournament value lives in New Bonus and is written to
         // Member.Bonus at finalization.
         game.Bonus = ParseCellInt(row.Cells["colBonus"].Value) ?? 0;
+
+        // A New Bonus the director typed, or null to keep using the calculated one
+        game.NewBonusOverride = row.Cells["colMemberNumber"].Value is int memberNumber
+                                && _newBonusOverrideByMember.TryGetValue(memberNumber, out int overrideBonus)
+            ? overrideBonus
+            : null;
 
         // Director Check → persisted as KeepAdjustedAvg
         game.KeepAdjustedAvg = row.Cells["colDirCheck"].Value as bool? ?? false;
@@ -1720,7 +1793,8 @@ public partial class FrmFinalizeTournament : Form
                     member.Average = adjAvg;
                     member.Handicap = CalcService.CalculateHandicapPins(adjAvg);
                     // New Bonus already reflects the deduction for cashers and the +1 for
-                    // third-entry new bowlers, plus any director edit to the Bonus cell.
+                    // third-entry new bowlers, plus any director edit to the Bonus cell,
+                    // unless the director typed a New Bonus of their own.
                     // Rows are ordered placed-entry-first, so multi-entry members take the
                     // New Bonus from the entry they placed with.
                     member.Bonus = newBonus;
@@ -1793,6 +1867,7 @@ public partial class FrmFinalizeTournament : Form
             game.KeepAdjustedAvg = snap.KeepAdjustedAvg;
             game.Handicap       = snap.Handicap;
             game.Bonus          = snap.Bonus;
+            game.NewBonusOverride = snap.NewBonusOverride;
             game.MoneyWon       = snap.MoneyWon;
             game.Notes          = snap.Notes;
         }
@@ -2054,8 +2129,14 @@ public partial class FrmFinalizeTournament : Form
         decimal lifetimeEarnings = history.Sum(h => h.MoneyWon);
         UpdateDetailGridHeaders(history.Take(thirtyGameWindow).ToList(), lifetimeEarnings, preview30Avg);
 
+        // 30 AVG is the rolling 30-entry average from the member's last finalized entry.
+        // Member AVG is the Average on the member's record (the Member Data form), which the
+        // director can set by hand — useful for a new bowler whose 30 AVG still swings
+        // widely because they have fewer than 30 entries.
         double leagueAvg = history.FirstOrDefault()?.trueAVG ?? 0;
-        lblPlayerInfo.Text = $"Mem#   {memberNumber}        {memberName,-35}AVG   {(int)Math.Round(leagueAvg)}";
+        int memberAvg = memberRepository.GetMember(memberNumber).Average ?? 0;
+        lblPlayerInfo.Text =
+            $"Mem#   {memberNumber}        {memberName,-35}30 AVG   {(int)Math.Round(leagueAvg)}        Member AVG   {memberAvg}";
     }
 
     /// <summary>

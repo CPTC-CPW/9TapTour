@@ -38,6 +38,12 @@ namespace NineTapTour.Core.ViewModels
         public int MemberBonus { get; set; }
 
         /// <summary>
+        /// The New Bonus the director typed for this entry on Finalize Tournament, or null
+        /// to use the calculated value (see <see cref="Entities.Game.NewBonusOverride"/>).
+        /// </summary>
+        public int? NewBonusOverride { get; set; }
+
+        /// <summary>
         /// The member's current handicap from the Member record (null when never set).
         /// The member form keeps it in step with Member.Average, so a director's average
         /// edit changes it immediately, before the tournament is finalized.
