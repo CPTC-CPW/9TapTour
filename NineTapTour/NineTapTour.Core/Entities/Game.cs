@@ -49,6 +49,13 @@ namespace NineTapTour.Core.Entities
         public int? Handicap { get; set; }
         public int? Bonus { get; set; }
 
+        /// <summary>
+        /// A New Bonus the director typed on Finalize Tournament in place of the calculated
+        /// one. It is the bonus the member carries out of this tournament, so every entry of
+        /// the member holds the same value. Null means the calculated New Bonus is used.
+        /// </summary>
+        public int? NewBonusOverride { get; set; }
+
         [NotMapped]
         public int? TotalScore { get; set; }
         

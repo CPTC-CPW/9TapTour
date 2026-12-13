@@ -74,8 +74,9 @@ public partial class FrmFinalizeTournament : Form
     private readonly Dictionary<int, BonusContext> _bonusContextByGameId = [];
 
     // New Bonus values the director typed over the calculated preview, by member number.
-    // Kept until the grid reloads or the director clears the cell, so recalculating a
-    // row (a game checkbox, an Earnings edit) does not wipe out the correction.
+    // Saved to Game.NewBonusOverride on each of the member's entries and loaded back with
+    // the grid. Kept until the director clears the cell, so recalculating a row (a game
+    // checkbox, an Earnings edit) does not wipe out the correction.
     private readonly Dictionary<int, int> _newBonusOverrideByMember = [];
     private static readonly Color NewBonusOverrideColor = Color.Khaki;
 
@@ -95,7 +96,7 @@ public partial class FrmFinalizeTournament : Form
         int? Game1, int? Game2, int? Game3, int? Game4,
         bool? UseGame1, bool? UseGame2, bool? UseGame3, bool? UseGame4,
         int AdjustedAvg, bool KeepAdjustedAvg,
-        int? Handicap, int? Bonus, decimal? MoneyWon, string Notes);
+        int? Handicap, int? Bonus, int? NewBonusOverride, decimal? MoneyWon, string Notes);
     private readonly Dictionary<int, GameSnapshot> _gameSnapshot = [];
 
     /// <summary>
@@ -158,7 +159,7 @@ public partial class FrmFinalizeTournament : Form
                 g.Game1, g.Game2, g.Game3, g.Game4,
                 g.UseGame1, g.UseGame2, g.UseGame3, g.UseGame4,
                 g.AdjustedAvg, g.KeepAdjustedAvg,
-                g.Handicap, g.Bonus, g.MoneyWon, g.Notes);
+                g.Handicap, g.Bonus, g.NewBonusOverride, g.MoneyWon, g.Notes);
     }
 
     private void FrmFinalizeTournament_FormClosing(object sender, FormClosingEventArgs e)
@@ -404,6 +405,11 @@ public partial class FrmFinalizeTournament : Form
         _bonusContextByGameId.Clear();
         _newBonusOverrideByMember.Clear();
         _currentTournamentBowlers = tournamentRepository.GetWinnerListMemberData(selectedTournament.Id);
+
+        // Restore New Bonus values the director typed in an earlier session
+        foreach (WinnerListMemberViewModel b in _currentTournamentBowlers)
+            if (b.NewBonusOverride.HasValue)
+                _newBonusOverrideByMember.TryAdd(b.MemberNumber, b.NewBonusOverride.Value);
 
         // Doubles tournaments: delegate to the doubles grid builder
         if (selectedTournament.Doubles)
@@ -1287,8 +1293,11 @@ public partial class FrmFinalizeTournament : Form
         else                _newBonusOverrideByMember.Remove(memberNumber);
 
         foreach (DataGridViewRow r in dgvTournament.Rows)
-            if (Equals(r.Cells["colMemberNumber"].Value, memberNumber))
-                UpdateNewBonusPreview(r.Index);
+        {
+            if (!Equals(r.Cells["colMemberNumber"].Value, memberNumber)) continue;
+            UpdateNewBonusPreview(r.Index);
+            PersistRowToDatabase(r.Index);
+        }
     }
 
     /// <summary>
@@ -1435,6 +1444,12 @@ public partial class FrmFinalizeTournament : Form
         // across reopens. The post-tournament value lives in New Bonus and is written to
         // Member.Bonus at finalization.
         game.Bonus = ParseCellInt(row.Cells["colBonus"].Value) ?? 0;
+
+        // A New Bonus the director typed, or null to keep using the calculated one
+        game.NewBonusOverride = row.Cells["colMemberNumber"].Value is int memberNumber
+                                && _newBonusOverrideByMember.TryGetValue(memberNumber, out int overrideBonus)
+            ? overrideBonus
+            : null;
 
         // Director Check → persisted as KeepAdjustedAvg
         game.KeepAdjustedAvg = row.Cells["colDirCheck"].Value as bool? ?? false;
@@ -1852,6 +1867,7 @@ public partial class FrmFinalizeTournament : Form
             game.KeepAdjustedAvg = snap.KeepAdjustedAvg;
             game.Handicap       = snap.Handicap;
             game.Bonus          = snap.Bonus;
+            game.NewBonusOverride = snap.NewBonusOverride;
             game.MoneyWon       = snap.MoneyWon;
             game.Notes          = snap.Notes;
         }
